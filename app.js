@@ -1,0 +1,250 @@
+const $=s=>document.querySelector(s);
+let labelsOn=true;
+const paths={
+ edit:'M4 16 16 4l4 4L8 20l-5 1zM14 6l4 4',
+ label:'M3 5h18v14H3zM7 9h10M7 14h5',
+ calls:'M4 19 18 5m-8 0h8v8M4 5l4 4m-4 0 4-4m8 11 4 4m-4 0 4-4',
+ nades:'M7 8h10l2 5v5l-3 3H8l-3-3v-5zM9 8V4h6v4M9 3h8l4 6M6 13h12M6 17h12',
+ positions:'M12 2v5m0 10v5M2 12h5m10 0h5M4 12a8 8 0 1 1 16 0 8 8 0 1 1-16 0M11 12h2',
+ tips:'M14 2 4 14h7l-1 8 10-13h-7z',
+ search:'M3 10a7 7 0 1 1 14 0 7 7 0 0 1-14 0m12 5 6 6',
+ save:'M6 3h12v18l-6-4-6 4z',check:'m4 12 5 5L20 6',
+ T:'M3 3l14 14m-5 0 5-5m0 5 4 4M3 3l5 1 4 4M21 3 3 21m4-9 5 5M21 3l-5 1-4 4',
+ CT:'m12 3 8 3v6q-1 6-8 10-7-4-8-10V6z',
+ shuffle:'M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3',
+ copy:'M9 9h12v12H9zM5 15H3V3h12v2',
+ mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1m-7 8v3',
+ link:'M10 14a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 4a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2',
+ plus:'M5 12h14M12 5v14',minus:'M5 12h14',big:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+ close:'m5 5 14 14M5 19 19 5',play:'M7 4v16l13-8z',pause:'M7 5h3v14H7zM14 5h3v14h-3z',
+ reset:'M4 11a8 8 0 1 1 2 7M4 4v7h7',plan:'M5 21V4m0 1q4-3 8-1t7 0v10q-4 2-8 0t-7 1',
+ map:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6 2V5'
+};
+const icon=k=>'<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="'+(['play','pause'].includes(k)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>';
+const btn=(a,k,title,c='plain')=>'<button class="'+c+'" title="'+title+'" aria-label="'+title+'" data-action="'+a+'">'+icon(k)+'</button>';
+const tabs={calls:'Коллы',nades:'Гранаты',positions:'Позиции',tips:'Фишки'};
+const defaults=[];
+for(const [map,m] of Object.entries(maps)){
+ if(map==="anubis")continue;
+ for(const [site,s] of Object.entries(m.sites)){
+  function add(tab,team,title,tag,voice,heading,steps,plan,extra={}){
+   const id=[map,tab,team,site+(extra.fast?'-fast':'')].join('/');
+   defaults.push({map,tab,team,site,s,id,title,tag,voice,heading,steps,plan,...extra});
+  }
+  const [a,b,pair,signal,hold,back]=s.ct;
+  add('calls','T',s.title,'Полный закуп',s.voice,'План раунда',s.steps,s.plan,{routes:s.routes,legend:s.lanes});
+  add('calls','CT',pair,'Защита '+site,signal,'Как держать '+site,[hold,'Остальные трое держат вторую точку и центр. Назовите число соперников до запроса помощи.',back], 'Если оба входа потеряны, дождитесь перетяжки. Оставьте одну флешку для совместного возврата.',{marks:[a,b],legend:pair.split(' и ')});
+  add('calls','T',s.rush[0],s.rush[0].includes('Пистолетка')?'Пистолетный':'Быстрый раунд',s.rush[1],'Порядок выхода',[s.rush[2],'Второй выходит следом за первым, чтобы сразу разменять его. Бомбу несёт третий.','После установки займите два разных угла с обзором бомбы. Договоритесь, кто первым проверит звук разминирования.'],s.plan,{fast:true,routes:s.routes.slice(0,1),legend:s.lanes.slice(0,1)});
+  for(const team of ['T','CT']){
+   const t=team==='T', [title,kind,point,goal,risk]=t?s.nade:s.stop;
+   add('nades',team,title,kind,goal,'Что проверить',[risk,'Попроси напарника подтвердить эффект до следующего действия.'],null,{zone:point,legend:[kind+' · зона действия']});
+   const names=pair.split(' и ');
+   add('positions',team,t?s.lanes[0]:names[0],(t?'Вход на ':'Защита ')+site,t?s.rush[2]:hold,'Правила позиции',t?[s.steps[0],s.steps[2]]:[signal,back],null,{marks:[t?s.routes[0].split(' ').at(-2).split(',').map(Number):a],legend:[t?'Зона входа':'Позиция защитника']});
+   const [label,idea,follow]=t?s.tip:s.watch;
+   add('tips',team,label,'Точка '+site,idea,'Как продолжить',[follow],null,{zone:s.point,legend:['Зона розыгрыша']});
+  }
+ }
+}
+defaults.sort((a,b)=>Number(!!a.fast)-Number(!!b.fast));
+addAnubis(e=>defaults.push(e));
+let entries=defaults.slice();
+const green='#c2fb55',blue='#53d9ff',dialog=$('#dialog');
+let current,visible,frame,progress=0,speed=1,last,scale=1,dx=0,dy=0,lower,toastTimer;
+let fav=new Set();
+try{fav=new Set(JSON.parse(localStorage.getItem('roundbook-saved')||'[]'))}catch{}
+function notice(t){clearTimeout(toastTimer);$('#toast').textContent=t;toastTimer=setTimeout(()=>$('#toast').textContent='',2400)}
+function go(item){
+ if(dialog.open)dialog.close();
+ if(location.hash==='#'+item.id)render();else location.hash=item.id;
+}
+function itemHTML(e,meta=false){
+ return `<button class="item ${!meta&&e===current?'active':''}" data-id="${e.id}" ${!meta?'aria-pressed="'+(e===current)+'"':''}><span class="site ${e.site}">${e.site}</span><span><b>${esc(e.title)}</b><small>${e.custom?"Моё · ":""}${meta?[maps[e.map].name,e.team,tabs[e.tab]].join(' · '):esc(e.tag)}</small></span></button>`
+}
+function render(){
+ current=entries.find(x=>x.id===location.hash.slice(1))||entries.find(e=>e.id==="anubis/calls/T/B");
+ const {map,tab,team,id,tag,title,voice,steps,heading,plan,s}=current;
+ document.title=title+' • '+maps[map].name+' — Roundbook';
+ visible=entries.filter(x=>x.map===map&&x.tab===tab&&x.team===team);
+ $('#nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<button data-tab="${k}" aria-pressed="${tab===k}" class="${tab===k?'active':''}">${icon(k)}${v}</button>`).join('');
+ $('#tools').innerHTML='<button data-action="search" aria-label="Поиск" class="find">'+icon('search')+'<span>Поиск</span><kbd>Ctrl K</kbd></button>'+btn('favorites','save','Избранное','box')+accountTools();
+ document.body.classList.toggle('viewOnly',!canEdit());
+ document.body.classList.toggle('managing',managing);
+ $('#mode').hidden=!managing;
+ $('#maps').innerHTML=Object.entries(maps).map(([k,v])=>`<button data-map="${k}" aria-pressed="${k===map}" class="map ${k===map?'active':''}"><img src="${k}.jpg" alt="">${v.name}${k===map?'<i>'+icon('check')+'</i>':''}</button>`).join('');
+ $('#side').innerHTML=`<h2>${tab==='calls'?'Коллы на раунд':tabs[tab]}</h2><div class="teams">${['T','CT'].map(t=>`<button data-team="${t}" class="${t===team?'active':''}" aria-pressed="${t===team}">${icon(t)}${t==='T'?'Атака':'Защита'}</button>`).join('')}</div>
+ ${filtersHTML()}<div class="list">${visible.map(e=>itemHTML(e)).join('')}</div>${canEdit()?'<button class="new" aria-label="Добавить" title="Добавить" data-action="create">'+icon("plus")+' Добавить</button>':''}<button class="shuffle" data-action="shuffle" aria-label="Случайный материал">${icon('shuffle')}<span>${tab==='calls'?'Случайный колл':'Другой вариант'}</span></button>`;
+ for(const selector of ['#maps','.list']){
+  const box=$(selector),el=box.querySelector('.active');if(!el)continue;box.scrollLeft=el.offsetLeft-box.offsetLeft-(box.clientWidth-el.clientWidth)/2;if(box.scrollHeight>box.clientHeight)box.scrollTop=el.offsetTop-box.offsetTop-box.clientHeight/2+el.clientHeight/2;
+ }
+ $('#detail').innerHTML=`<div class="line"><div class="tags"><b class="${team}">${team}</b>${esc(tag)}</div><div class="line">${canEdit()?btn("edit","edit",managing?"Редактировать для всех":"Редактировать"):""}${btn('link','link','Скопировать ссылку')}${btn('save','save',fav.has(id)?'Убрать из избранного':'В избранное','plain '+(fav.has(id)?'saved':''))}</div></div>
+ <h1>${esc(title)}</h1>${roundInfo(current)}
+ <div class="quote"><div class="line"><b>${icon(tab==='calls'?'mic':tab)}${({calls:'В голосовой чат',nades:'Задача гранаты',positions:'Главное правило',tips:'Идея'})[tab]}</b>${btn('copy','copy','Скопировать текст')}</div><p>${esc(voice)}</p></div>
+ ${lineupHTML(current)}<div><h3>${esc(heading)}</h3><ol>${steps.map((x,i)=>'<li><i>'+(i+1)+'</i><span>'+esc(x)+'</span></li>').join('')}</ol></div>
+ ${plan?'<details><summary>'+icon('plan')+'План Б</summary><p>'+esc(plan)+'</p></details>':''}
+ ${extrasHTML(current)}${tab==='nades'&&!current.origin?'<p class="note">Зона показана приблизительно. Прицел и способ броска проверь на тренировочном сервере.</p>':''}`;
+ for(const selector of ['#detail','#side'])$(selector).scrollTop=0;
+ lower=!!s.lower&&!current.routes;
+ draw();
+}
+function draw(){
+ pause();progress=0;scale=1;dx=dy=0;
+ const {map,s,routes,legend,marks,zone,tag}=current;
+ const m=maps[map],nuke=map==='nuke',other=nuke&&!!s.lower!==lower;
+ const routeLines=lower?s.down:routes;
+ const showRoutes=routes&&routeLines;const counts=current.counts||[current.fast?5:3,2];
+ const colors=[green,blue];
+ let svg='<defs>'+colors.map((c,i)=>`<marker id="arrow${i}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.3" markerHeight="4.3" orient="auto-start-reverse"><path d="M0 0 10 5 0 10 2 5Z" fill="${c}"/></marker>`).join('')+'</defs>';
+ svg+='<image href="'+(lower?'lower':map)+'.png" width="400" height="400"/>';
+ for(const [key,site] of Object.entries(m.sites)){
+  if(nuke&&!!site.lower!==lower)continue;
+  const [x,y]=site.point,col=key==='A'?'#ffab62':'#6dcaff';
+  svg+=`<g transform="translate(${x},${y})"><rect x="-11" y="-11" width="22" height="22" rx="5" fill="#141820" stroke="${col}" stroke-width="1.5"/><text fill="${col}" font-size="15" font-weight="850" y="5.5" text-anchor="middle">${key}</text></g>`;
+ }
+ if(labelsOn)svg+=labels(lower?'lower':map);
+ if(showRoutes)routes.forEach((_,i)=>{
+  const pts=routeLines[i];
+  svg+=`<g stroke-linejoin="round" stroke-linecap="round" fill="none"><polyline points="${pts}" stroke="#0a0d11" stroke-width="5.8" opacity=".8"/><polyline id="path${i}" points="${pts}" stroke="${colors[i]}" stroke-width="2.8" marker-end="url(#arrow${i})"/></g>`;
+ });
+ if(!other&&zone&&current.origin)svg+=throwGraphic(current);
+ if(!other&&zone){
+  const [x,y]=zone,c=tag==='Огонь'?'#ff9556':tag==='Флеш'?'#ffeb8c':green;
+  svg+=`<circle cx="${x}" cy="${y}" r="${current.origin?13:22}" stroke="${c}" stroke-dasharray="4 3" fill="${c}" fill-opacity=".19" stroke-width="2"/>${current.tab==='tips'?'':'<circle cx="'+x+'" cy="'+y+'" r="5" fill="'+c+'" stroke="#12151a" stroke-width="2"/>'}`;
+ }
+ function dot(x,y,c,text){return `<g class="player" transform="translate(${x},${y})"><circle r="10.4" fill="${c}" opacity=".21"/><circle r="8" fill="${c}" stroke="#10151b" stroke-width="1.5"/><text y="3.3" text-anchor="middle" fill="#0b1014" font-size="9.5" font-weight="850">${text}</text></g>`}
+ if(!other&&marks)marks.forEach(([x,y],i)=>svg+=dot(x,y,colors[i],i+1));
+ if(showRoutes)routes.forEach((_,i)=>svg+=dot(0,0,colors[i],counts[i]));
+ const view=nuke?(lower?'124 100 202 220':'5 39 395 326'):map==='mirage'?'10 21 390 355':'-7 -4 414 408';
+ const floors=nuke?`<button data-action="upper" class="floor ${lower?'':'active'}">Верх</button><button data-action="lower" class="floor ${lower?'active':''}">Низ</button>`:'';
+ $('#board').innerHTML=`<div class="line bar"><b>${icon('map')}${m.name}</b><div class="line">${floors}${btn('labels','label','Подписи позиций',labelsOn?'mini on':'mini')}${btn('minus','minus','Отдалить','mini')}${btn('plus','plus','Приблизить','mini')}${btn('big',$('#board').classList.contains('big')?'close':'big','Развернуть или свернуть','mini')}</div></div>
+ <div id="screen"><svg id="radar" viewBox="${view}" role="img" aria-label="${esc(current.title)}. ${esc(legend.join(', '))}">${svg}</svg></div>
+ <div class="legend">${other&&!showRoutes?'Схема на другом этаже':legend.map((l,i)=>'<span><i style="background:'+(current.origin&&i===0?blue:zone&&tag==='Огонь'?'#ff9556':zone&&tag==='Флеш'?'#ffeb8c':current.origin?green:colors[i])+'"></i>'+(routes?(counts[i])+' · ':marks&&marks.length>1?(i+1)+' · ':'')+esc(l)+'</span>').join('')}</div>
+ <div class="controls">${showRoutes?btn('play','play','Воспроизвести схему','play')+btn('reset','reset','В начало')+'<input aria-label="Ход розыгрыша" type="range" min="0" max="1000" value="0"><output></output><button data-action="speed" class="mini">'+speed+'×</button>':'<span class="note">'+(other?'Переключи этаж, чтобы увидеть отметку.':current.origin?'Линия связывает старт с целью. Траекторию смотри в видео.':zone?'Пунктир обозначает примерную зону.':'Цифры отмечают позиции игроков.')+'</span>'}</div>`;
+ if(showRoutes){move();$('.controls input').oninput=e=>{progress=e.target.value/1000;move()}}
+ const area=$('#screen');
+ area.onpointerdown=e=>{if(scale>1){area.setPointerCapture(e.pointerId);area.start=[e.clientX-dx,e.clientY-dy]}};
+ area.onpointermove=e=>{if(area.hasPointerCapture(e.pointerId)){dx=e.clientX-area.start[0];dy=e.clientY-area.start[1];zoom(0)}};
+}
+function move(){
+ document.querySelectorAll('.player').forEach((el,i)=>{
+  const path=$('#path'+i);if(!path)return;
+  const len=path.getTotalLength(),p=path.getPointAtLength(8+(len-22)*progress);
+  el.setAttribute('transform','translate('+p.x+','+p.y+')');
+ });
+ $('.controls input').value=progress*1000;
+ $('.controls input').style.setProperty('--progress',progress*100+'%');
+ $('.controls output').textContent='0:0'+Math.floor(progress*8)+' / 0:08';
+}
+function pause(){
+ cancelAnimationFrame(frame);frame=null;
+ if($('.play')){$('.play').innerHTML=icon('play');$('.play').title='Воспроизвести схему';$('.play').setAttribute('aria-label','Воспроизвести схему')}
+}
+function tick(time){
+ progress=Math.min(1,progress+(time-last)*speed/8000);last=time;move();
+ if(progress===1)pause();else frame=requestAnimationFrame(tick);
+}
+function zoom(d){
+ scale=Math.min(3,Math.max(1,scale+d));
+ const clip=(v,max)=>Math.min(max,Math.max(-max,v));
+ dx=clip(dx,$('#screen').clientWidth*(scale-1)/2);dy=clip(dy,$('#screen').clientHeight*(scale-1)/2);
+ $('#radar').style.transform='translate('+dx+'px,'+dy+'px) scale('+scale+')';
+ $('#screen').classList.toggle('movable',scale>1);
+}
+
+const terms={
+ 'Колл':'Короткий план для команды. Перед стартом договоритесь, кто несёт бомбу и кто даёт первую гранату.',
+ 'Сплит':'Одновременный выход на точку с двух направлений. Дождись сигнала второй группы.',
+ 'Мейн, шорт, мид':'Основной вход на точку, короткий путь и центр карты. У каждой карты свои названия проходов.',
+ 'Контакт':'Идём тихо, пока нас не заметят. После первого выстрела ускоряемся вместе.',
+ 'Размен':'Второй игрок сразу атакует соперника, который убил первого. Держи дистанцию в один шаг от угла.',
+ 'Смок, флеш, молик':'Дым закрывает обзор, световая ослепляет, огонь на время перекрывает проход.',
+ 'Ретейк':'Совместный возврат потерянной точки. Договоритесь, кто обезвреживает бомбу и кто прикрывает.',
+ 'Под позицию':'Установи бомбу так, чтобы с названной позиции было видно игрока, который её обезвреживает.',
+ 'Радар':'Число на маршруте показывает размер группы. Длительность анимации условная. На Nuke переключи этаж вручную, чтобы продолжить спуск.'
+};
+function modal(title,content){
+ pause();dialog.innerHTML='<div class="line"><h2 id="modalTitle">'+title+'</h2>'+btn('close','close','Закрыть')+'</div>'+content;dialog.showModal();dialog.scrollTop=0;
+}
+function browse(saved){
+ modal(saved?'Избранное':'Поиск по всем картам','<input type="search" aria-label="Поиск" placeholder="Например, Mirage или дым"><div id="results"></div>');
+ const input=$('dialog input');
+ input.oninput=()=>{
+  const q=input.value.toLowerCase().trim().split(/\s+/);
+  const hits=entries.filter(e=>{
+   const full=[maps[e.map].name,e.map,e.title,e.site,e.tag,tabs[e.tab],e.team,e.team==='T'?'атака':'защита',e.voice,e.src?.label,e.src?.event,e.aim,...e.steps].join(' ').toLowerCase();
+   return (!saved||fav.has(e.id))&&q.every(w=>full.includes(w));
+  });
+  $('#results').innerHTML=hits.map(e=>itemHTML(e,true)).join('')||'<p>'+(saved&&!fav.size?'Сохраняй материалы значком закладки рядом с заголовком.':'Ничего не найдено. Попробуй другое название.')+'</p>';
+ };
+ input.oninput();input.focus();
+}
+async function copy(value){
+ try{await navigator.clipboard.writeText(value);notice('Скопировано')}
+ catch{modal('Скопируй вручную','<input readonly aria-label="Текст для копирования">');$('dialog input').value=value;$('dialog input').select()}
+}
+function toggleBig(){
+ const big=$('#board').classList.toggle('big');
+ $('[data-action=big]').innerHTML=icon(big?'close':'big');zoom(0);
+}
+document.addEventListener('click',ev=>{
+ const el=ev.target.closest('button');
+ if(!el)return;
+ const {map,tab,team,id,action}=el.dataset;
+ if(id){const target=entries.find(e=>e.id===id);if(target){if(current.team!==target.team||current.tab!==target.tab||current.map!==target.map)filterBy="";go(target);if(innerWidth<1001)document.getElementById("side").scrollIntoView()}return}
+ if(map||team||tab){filterBy="";
+  const pool=entries.filter(e=>e.map===(map||current.map)&&e.tab===(tab||current.tab)&&e.team===(team||current.team));
+  return go(pool.find(e=>!map&&e.site===current.site)||pool[0]);
+ }
+ switch(action){
+ case 'scope':return changeScope();
+ case 'retry':return loadCards();
+ case 'create':return editItem();
+ case 'edit':return editItem(current);
+ case 'library':return library();
+ case 'cmd':return copy(current.cmd);
+ case 'search':browse(false);break;
+ case 'favorites':browse(true);break;
+ case 'close':dialog.close();break;
+ case 'help':modal('Словарь игрока',Object.entries(terms).map(([k,v])=>'<p><b>'+k+'</b><br>'+v+'</p>').join(''));break;
+ case 'shuffle':{const rest=visible.filter(x=>x!==current);if(!rest.length)return notice("Других вариантов в фильтре нет");go(rest[Math.floor(Math.random()*rest.length)]);break}
+ case 'save':{
+  if(fav.has(current.id))fav.delete(current.id);else fav.add(current.id);
+  const on=fav.has(current.id);el.classList.toggle('saved',on);
+  el.title=on?'Убрать из избранного':'В избранное';el.setAttribute('aria-label',el.title);
+  try{localStorage.setItem('roundbook-saved',JSON.stringify([...fav]));notice(on?'Добавлено в избранное':'Удалено из избранного')}
+  catch{notice('Избранное доступно до перезагрузки')}break}
+ case 'link':return shareCard(current);
+ case 'rounds':return myRounds();
+ case 'copy':copy(current.voice);break;
+ case 'big':toggleBig();break;
+ case 'upper':case 'lower':lower=action==='lower';draw();break;
+ case 'labels':labelsOn=!labelsOn;draw();break;
+ case 'minus':zoom(-.5);break;
+ case 'plus':zoom(.5);break;
+ case 'reset':pause();progress=0;move();break;
+ case 'speed':speed=speed===1?1.5:speed===1.5?2:speed===2?.5:1;el.textContent=speed+'×';break;
+ case 'play':
+  if(frame){pause();break}
+  if(progress>=1)progress=0;last=performance.now();el.innerHTML=icon('pause');el.title='Пауза';el.setAttribute('aria-label','Пауза');frame=requestAnimationFrame(tick);break;
+ }
+});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!dialog.open&&$('#board').classList.contains('big'))toggleBig();
+ if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(!dialog.open)browse(false)}
+});
+window.addEventListener('hashchange',render);
+render();
+loadCards();
+
+function labels(map){
+ const spots={
+  mirage:[[103,62,'Апсы'],[105,174,'Кухня'],[148,107,'Шорт'],[142,198,'Окно'],[240,173,'Мид'],[203,221,'Коннектор'],[286,245,'Рампа'],[298,330,'Палас'],[168,318,'Билет']],
+  dust2:[[74,141,'Тоннель'],[171,127,'Мид'],[248,124,'Шорт'],[307,169,'Длина'],[191,74,'КТ']],
+  inferno:[[187,118,'Гробы'],[247,76,'КТ'],[143,183,'Банан'],[220,243,'Мид'],[271,294,'Шорт'],[278,352,'Ковры'],[368,340,'Яма']],
+  ancient:[[92,185,'Мейн'],[126,166,'Пончик'],[189,211,'Мид'],[201,139,'Красная'],[257,149,'Пещера'],[351,214,'Рампа']],
+  anubis:[[110,285,'Руины'],[85,207,'Ворота'],[163,153,'Храм'],[196,120,'Дворец'],[156,249,'Кон B'],[182,213,'Мост'],[221,188,'Двери'],[225,246,'Канал'],[300,263,'T-лестница'],[293,225,'Лодки'],[354,158,'Мейн'],[262,165,'Дорожка'],[261,86,'Heaven']],
+  cache:[[125,159,'Зиг'],[221,107,'Мейн'],[161,189,'Хайвей'],[238,226,'Мид'],[145,274,'Вент'],[233,325,'B-мейн']],
+  nuke:[[153,248,'Лобби'],[223,103,'Рампа'],[191,178,'Радио'],[178,277,'Улица'],[263,245,'Мейн']],
+  lower:[[224,124,'Рампа'],[269,189,'Двери'],[178,243,'Вент']]
+ };
+ return spots[map].map(([x,y,name])=>`<text class="label" text-anchor="middle" x="${x}" y="${y}">${name}</text>`).join('');
+}

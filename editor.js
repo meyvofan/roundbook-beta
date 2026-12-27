@@ -1,0 +1,288 @@
+// Данные владельца хранятся отдельно от базового справочника.
+let filterBy='',changes=[],revision=0,ready=false,busy=false;
+const cloud=!!document.querySelector('meta[name=roundbook-cloud]');
+const storeKey='roundbook-personal-2';
+const esc=v=>String(v??'').replace(/[<>&"']/g,x=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[x]));
+function href(url,label){
+ try{if(new URL(url).protocol==='https:')return '<a class="source" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(label)+'</a>'}catch{}
+ return '';
+}
+function roundInfo(e){
+ if(!e.src)return '';
+ const {label,event,fact,url,match}=e.src;
+ return `<details class="pro"><summary>${icon('calls')} ${esc(label)}</summary><small>${esc(event)}</small><p>${esc(fact)}</p><p class="note">Здесь показана адаптация. Роли, маршруты и запасной план предложены Roundbook.</p><div class="refs">${href(url,match?'Разбор раунда':'Стратбук nades.ai')}${href(match,'Матч HLTV')}</div></details>`
+}
+function lineupHTML(e){
+ if(e.tab!=='nades'||!e.origin)return '';
+ return `<section class="tech"><div class="line"><strong>${esc(e.technique)}</strong><span>${e.flight?esc(e.flight)+' с':''}</span></div><div class="refs">${href(e.url,'Видео броска')}${e.cmd?'<button data-action="cmd" title="Скопировать setpos и setang для тренировочного сервера">'+icon('copy')+'Позиция и прицел</button>':''}</div>
+ <small>${e.date?'CSNADES.gg · '+esc(e.date)+' · ':''}${e.custom?'Своя запись':'Проверь на текущей версии карты'}</small></section>`
+}
+function throwGraphic(e){
+ const [x,y]=e.origin,[u,v]=e.zone;
+ return `<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" stroke="#cdddee" stroke-width="1.7" stroke-dasharray="4 4"/><circle cx="${x}" cy="${y}" r="8" fill="#53d9ff" stroke="#11161d" stroke-width="2"/><circle cx="${x}" cy="${y}" r="2" fill="#112735"/>`
+}
+function extrasHTML(e){
+ let out='';
+ if(e.roles?.length)out+='<details><summary>'+icon('positions')+'Роли игроков</summary>'+e.roles.map(v=>'<p>'+esc(v)+'</p>').join('')+'</details>';
+ const refs=(e.links||[]).map(k=>entries.find(n=>(n.ref||n.id)===k)).filter(Boolean);
+ if(refs.length)out+='<section class="related"><h3>Гранаты к плану</h3>'+refs.map(n=>'<button data-id="'+n.id+'">'+icon('nades')+esc(n.title)+'<small>'+esc(n.tag)+'</small></button>').join('')+'</section>';
+ if(e.tab==="nades"){
+  const used=entries.filter(n=>n.links?.includes(e.ref||e.id));
+  if(used.length)out+='<section class="related"><h3>Где применять</h3>'+used.map(n=>'<button data-id="'+n.id+'">'+esc(n.title)+'</button>').join('')+'</section>';
+ }
+ if(e.url&&!(e.origin&&e.tab==='nades'))out+=href(e.url,'Мой материал');
+ if(managing)out+='<small class="note">Общая база · режим администратора</small>';
+ if(e.custom)out+='<small class="note">Личная версия · '+(cloud?'в аккаунте':'в этом браузере')+'</small>';
+ return out
+}
+function filtersHTML(){
+ if(current.map!=='anubis'&&visible.length<5){filterBy='';return ''}
+ const tags=current.tab==='nades'?['Дым','Флеш','Огонь','HE','Ложная']:['A','B','M',...(current.tab==='calls'?['PRO']:[])];
+ const match=(e,k)=>!k||k==='PRO'&&!!e.src||e.site===k||e.tag===k;
+ const pool=visible;
+ if(!match(current,filterBy))filterBy='';
+ visible=pool.filter(x=>match(x,filterBy));
+ return '<div class="filters">'+['',...tags].filter(t=>pool.some(x=>match(x,t))).map(t=>'<button data-filter="'+t+'" class="'+(filterBy===t?'chosen':'')+'">'+(t==='M'?'Мид':t||'Все')+'</button>').join('')+'</div>';
+}
+document.addEventListener('click',ev=>{
+ const btn=ev.target.closest('[data-filter]');
+ if(!btn)return;
+ filterBy=btn.dataset.filter;
+ const next=entries.find(x=>x.map===current.map&&x.team===current.team&&x.tab===current.tab&&(!filterBy||filterBy==='PRO'&&x.src||x.site===filterBy||x.tag===filterBy));
+ if(next)go(next);
+});
+function cleanItem(v){
+ if(!v||typeof v!=='object'||typeof v.map!=='string'||typeof v.tab!=='string'||!Object.hasOwn(maps,v.map)||!Object.hasOwn(tabs,v.tab)||!['T','CT'].includes(v.team)||!['A','B','M'].includes(v.site))throw Error('Проверь карту и сторону.');
+ const {map,team,site,tab,id}=v;
+ const original=defaults.find(x=>x.id===id);
+ const template=defaults.find(x=>x.id===v.template);
+ if(v.template&&(original||!template?.routes||template.map!==map||template.team!==team||template.site!==site||template.tab!==tab||tab!=='calls'||map==='anubis'))throw Error('Проверь схему раунда.');
+ if(original&&(map!==original.map||team!==original.team||tab!==original.tab||site!==original.site))throw Error('Изменилась категория.');
+ if(!original&&(!(typeof id==='string'&&id.startsWith([map,tab,team,'local-'].join('/')))||!/^local-[a-f0-9-]{10,50}$/.test(id.split('/')[3])||id.split('/').length!==4))throw Error('Ошибка идентификатора.');
+ const point=p=>{if(!Array.isArray(p)||p.length!==2||!p.every(x=>Number.isFinite(x)&&x>=0&&x<=400))throw Error('Укажи точки на радаре.');return p};
+ const str=(s,max=1200)=>{if(typeof s!=='string'||s.length>max)throw Error('Проверь длину полей.');return s.trim()};
+ const lines=a=>{if(!Array.isArray(a)||a.length>20)throw Error('Допустимо до 20 строк.');return a.map(s=>str(s)).filter(Boolean)};
+ const e={id,map,team,site,tab,custom:true,title:str(v.title,80),tag:str(v.tag,50),voice:str(v.voice),steps:lines(v.steps),roles:lines(v.roles||[]),plan:str(v.plan||''),url:str(v.url||'',900)};
+ if(!e.title||!e.tag||!e.voice||!e.steps.length)throw Error('Заполни название, тип, описание и шаги.');
+ if(e.url&&(!/^https:\/\//i.test(e.url)||new URL(e.url).protocol!=='https:'))throw Error('Для ссылки нужен https://');
+ if(tab==='nades'){
+  if(v.origin)e.origin=point(v.origin);
+  e.technique=str(v.technique||'',120);e.flight=str(v.flight||'',8);
+  if(e.flight&&!(Number(e.flight)>0&&Number(e.flight)<100))throw Error('Укажи время полёта в секундах.');
+  e.zone=point(v.zone);e.legend=e.origin?['Старт','Цель']:['Цель'];
+ }else if(tab==='calls'&&team==='T'&&map==='anubis'){
+  if(!Array.isArray(v.lanes)||v.lanes.length<1||v.lanes.length>2||!v.lanes.every(k=>typeof k==='string'&&Object.hasOwn(lanesAU,k)))throw Error('Выбери маршруты.');
+  if(new Set(v.lanes).size!==v.lanes.length)throw Error('Для одной группы выбери 5 игроков.');
+  if(!Array.isArray(v.counts)||v.counts.length!==v.lanes.length||!v.counts.every(n=>Number.isInteger(n)&&n>0)||v.counts.reduce((a,b)=>a+b,0)!==5)throw Error('Нужно распределить пятерых игроков.');
+  e.lanes=v.lanes;e.counts=v.counts;
+ }else if((original||template)?.routes){
+  if(template)e.template=template.id;
+  e.counts=v.counts;
+  if(!Array.isArray(e.counts)||e.counts.length!==(original||template).routes.length||!e.counts.every(n=>Number.isInteger(n)&&n>0)||e.counts.reduce((a,b)=>a+b,0)!==5)throw Error('Проверь состав групп.');
+ }else if(tab==='tips'){e.zone=point(v.zone);e.legend=['Зона приёма']}
+ else{
+  if(!Array.isArray(v.marks)||v.marks.length<1||v.marks.length>5)throw Error('Отметь от одной до пяти позиций.');
+  e.marks=v.marks.map(point);
+  e.legend=lines(v.legend||[]).slice(0,e.marks.length);
+  if(!e.legend.length)e.legend=e.marks.map((_,i)=>'Точка '+(i+1))
+ }
+ if((tab==='calls'||tab==='tips')&&Array.isArray(v.links))e.links=[...new Set(v.links.filter(id=>
+   defaults.some(n=>n.tab==='nades'&&n.map===map&&n.team===team&&(n.ref||n.id)===id)||
+   typeof id==='string'&&id.startsWith(map+'/nades/'+team+'/local-')&&/^local-[0-9a-f-]{10,50}$/.test(id.split('/').at(-1))&&id.split('/').length===4))].slice(0,40);
+ return e
+}
+let role=cloud?'guest':'offline',managing=false;
+let personal={revision:0,items:[]},catalog={revision:0,items:[]};
+function canEdit(){return ready&&role!=='guest'}
+function accountTools(){
+ if(!ready)return cloud?'<button class="auth" data-action="retry">Обновить</button>':'';
+ return '<button class="auth" data-action="rounds">Мои раунды</button>'+btn('library','edit','Мои материалы','box');
+
+
+}
+function changeScope(){
+ if(role!=='admin'||!ready||busy)return;
+ managing=!managing;
+ filterBy='';rebuild();render();
+ notice(managing?'Режим администратора · личные правки скрыты':'Режим личных материалов');
+}
+function rebuild(){
+ const byId=new Map(defaults.map(e=>[e.id,e]));
+ function overlay(v,shared){
+  const orig=byId.get(v.id);
+  const e={heading:({calls:'План раунда',tips:'Как сыграть',positions:'Правила позиции',nades:'Как бросить'})[v.tab],...orig,...v,s:maps[v.map].sites[v.site==='M'?'A':v.site],custom:!shared,shared};
+  const template=defaults.find(x=>x.id===v.template);
+  if(template)Object.assign(e,{routes:template.routes,legend:template.legend,fast:template.fast});
+  if(e.lanes&&e.map==='anubis'&&e.team==='T'&&e.tab==='calls'){
+   e.routes=e.lanes.map(k=>lanesAU[k][1]);e.legend=e.lanes.map(k=>lanesAU[k][0]);
+  }
+  if(e.tab==='nades'&&orig&&(String(e.origin)!==String(orig.origin)||String(e.zone)!==String(orig.zone)||e.url!==orig.url||e.technique!==orig.technique)){e.cmd=null;e.date=null}
+  byId.set(e.id,e);
+ }
+ for(const v of catalog.items)overlay(v,true);
+ if(!managing)for(const v of personal.items)overlay(v,false);
+ entries=[...byId.values()];
+ const source=managing?catalog:personal;
+ changes=source.items;revision=source.revision;
+}
+async function loadCards(){
+ try{
+  let data;
+  if(cloud){
+   const r=await fetch('/api/cards',{cache:'no-store'});
+   if(!r.ok)throw Error();
+   data=await r.json();
+   if(!['guest','player','admin'].includes(data.role))throw Error();
+   role=data.role;
+   catalog={revision:data.catalog.revision,items:data.catalog.items.map(cleanItem)};
+  }else data=JSON.parse(localStorage.getItem(storeKey)||'{"revision":0,"items":[]}');
+  personal={revision:data.revision,items:data.items.map(cleanItem)};
+  ready=true;rebuild();render();
+ }catch{ready=false;render();notice('Не удалось загрузить правки. Обнови страницу.')}
+}
+async function persist(items){
+ if(!canEdit()||busy||managing&&role!=='admin')throw Error('Проверь вход в аккаунт и обнови страницу.');
+ if(items.length>300)throw Error('В этом разделе можно хранить до 300 правок.');
+ busy=true;
+ try{
+  const next=items.map(cleanItem);
+  if(cloud){
+   const r=await fetch(managing?'/api/catalog':'/api/cards',{method:'PUT',headers:{'Content-Type':'application/json','X-Roundbook':'edit'},body:JSON.stringify({revision,items:next})});
+   if(r.status===409)throw Error('Есть более свежие правки. Обнови страницу перед сохранением.');
+   if(r.status===401||r.status===403)throw Error('Недостаточно прав. Проверь вход в аккаунт.');
+   if(r.status===413)throw Error('Размер правок превышает 1 МБ.');
+   if(!r.ok)throw Error('Сохранить не удалось. Проверь подключение.');
+  }else{
+   if((JSON.parse(localStorage.getItem(storeKey)||'{}').revision||0)!==revision)throw Error('Список изменился в другой вкладке. Обнови страницу.');
+   localStorage.setItem(storeKey,JSON.stringify({revision:revision+1,items:next}));
+  }
+  const value={revision:revision+1,items:next};
+  if(managing)catalog=value;else personal=value;
+  rebuild();filterBy='';
+ }finally{busy=false}
+}
+function library(){
+ if(!canEdit())return;
+ if(managing){
+  modal('Опубликованные правки','<p>Администратор · изменения видны всем. Чтобы изменить карточку, открой её и нажми карандаш.</p><div class="shelf">'+(changes.length?entries.filter(e=>e.shared).map(e=>itemHTML(e,true)).join(''):'<p class="note">Общая база пока совпадает с исходной версией.</p>')+'</div>');
+  return;
+ }
+ modal('Мои материалы',`<p>${cloud?(role==='admin'?'Администратор':'Игрок')+' · здесь видны только твои личные правки.':'Правки хранятся в этом браузере. Для переноса сохрани JSON.'} Базовые карточки можно восстановить.</p>
+
+ <div class="refs"><button id="backup" class="boxText">Скачать JSON</button><label class="boxText">Импорт JSON<input hidden id="restore" type="file" accept=".json"></label></div>
+ <div id="importStatus" role="status"></div><div class="shelf">${changes.length?entries.filter(e=>e.custom).map(e=>itemHTML(e,true)).join(''):'<p class="note">Открой карточку и нажми карандаш или выбери «Добавить» в нужном разделе.</p>'}</div>`);
+ $('#backup').onclick=()=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({format:'roundbook-2',items:changes},null,2)],{type:'application/json'}));a.download='roundbook-personal.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ };
+ $('#restore').onchange=async e=>{
+  const f=e.target.files[0],status=$('#importStatus');if(!f)return;
+  try{
+   if(f.size>1500000)throw Error();
+   const data=JSON.parse(await f.text());if(data.format!=='roundbook-2'||!data.items?.length)throw Error();
+   const added=data.items.map(cleanItem);const merged=new Map(changes.map(x=>[x.id,x]));
+   added.forEach(x=>merged.set(x.id,x));
+   status.innerHTML='<p>Записей в файле — '+added.length+'. При совпадении идентификаторов будет заменено '+(added.length+changes.length-merged.size)+'.</p><button class="new" id="merge">Применить импорт</button>';
+   $('#merge').onclick=async()=>{try{await persist([...merged.values()]);dialog.close();render();notice('Импорт завершён')}catch(e){status.textContent=e.message}};
+  }catch{status.textContent='Не удалось прочитать файл Roundbook. Правки сохранены без изменений.'}
+ };
+}
+
+function editItem(old,context=current){
+ if(!canEdit())return notice('Загружаю записи. Если ошибка повторится, обнови страницу.');
+ const {map,tab,team}=context,site=old?.site||context.site;
+ const call=tab==='calls',nade=tab==='nades',tip=tab==='tips',customPath=call&&team==='T'&&map==='anubis';
+ const moving=customPath||!!old?.routes;
+ const field=(k,label,val='',req=false,max=1200,type='text')=>`<label>${label}<input name="${k}" type="${type}" value="${esc(val)}" maxlength="${max}" ${req?'required':''}></label>`;
+ const block=(k,label,val='',req=false)=>`<label>${label}<textarea name="${k}" rows="${k==='steps'?5:3}" maxlength="${k==='steps'||k==='roles'?8000:1200}" ${req?'required':''}>${esc(val)}</textarea></label>`;
+ const select=(name,label,opts,val)=>`<label>${label}<select name="${name}">${opts.map(([k,t])=>'<option value="'+esc(k)+'" '+(k===val?'selected':'')+'>'+esc(t)+'</option>').join('')}</select></label>`;
+ const origin=old?.origin?.slice(),pt=old?.zone?.slice();
+ let pins=nade?[origin,pt]:tip?[pt]:structuredClone(old?.marks||[]),cursor=0;
+ const options=Object.entries(lanesAU).map(([k,v])=>[k,v[0]]);
+ const groups=old?.counts?.[0]??(old?.routes?.length===1?5:3);
+ const routeForm=customPath?select('lane1','Первая группа',options,old?.lanes?.[0]||(site==='B'?'gate':'boats'))+select('lane2','Вторая группа',options,old?.lanes?.[1]||(site==='B'?'con':'walk')):'';
+ const split=moving?select('count','Состав групп',(customPath?[1,2,3,4,5]:old.routes.length===1?[5]:[1,2,3,4]).map(n=>[n,n===5?'5 вместе':n+' + '+(5-n)]),groups):'';
+ const label=old?'Редактировать':({calls:'Новая тактика',nades:'Новая граната',positions:'Новая позиция',tips:'Новая фишка'})[tab];
+ const predefined=old&&(defaults.some(x=>x.id===old.id)||!managing&&catalog.items.some(x=>x.id===old.id));
+ const startingTag=old?.tag||({calls:'Полный закуп',tips:'Приём',positions:'Позиция',nades:'Дым'})[tab];
+ const area=predefined||old?.template?'<strong>Участок '+site+'</strong>':select('site','Участок',[['A','A'],['B','B'],['M','Мид']],site);
+ modal(label,`<form id="editForm">
+ <p class="note">${maps[map].name} · ${team} · ${tabs[tab]} · ${managing?'Общая база · увидят все посетители':cloud?'Личная версия · только для тебя':'На этом устройстве'}</p>
+ <div class="columns"><div class="fields">
+ ${field('title','Название',old?.title,true,80)}
+ <div class="pair">${area}${nade?select('tag','Тип гранаты',['Дым','Флеш','Огонь','HE','Ложная'].map(t=>[t,t]),startingTag):field('tag','Метка',startingTag,true,50)}</div>
+ ${block('voice',call?'Короткий колл':'Когда применять',old?.voice,true)}
+ ${block('steps','Шаги · каждый с новой строки',old?.steps.join('\n'),true)}
+ ${call?block('roles','Роли · каждая с новой строки',old?.roles?.join('\n'))+block('plan','План Б',old?.plan):''}
+ ${nade?field('technique','Техника и движение',old?.technique,true,120)+field('flight','Время полёта в секундах',old?.flight,false,8):''}
+ ${field('url','Ссылка на видео или источник · https',old?.url,false,900,'url')}
+ </div><div class="fields">
+ ${routeForm}${split}
+ <div id="sketch"></div>
+ <small>${moving?(customPath?'Пути проходят по заданным коридорам. Канал идёт под мостом.':'Геометрия маршрута задана исходной схемой.'):nade?'Поставь точку старта и цель на радаре. Метку можно переставить повторным нажатием.':tip?'Нажми на нужную позицию на радаре.':'Ставь точки по порядку. До пяти позиций.'}</small>
+ <div class="refs" id="pinBar">${moving?'':(nade?'<button type="button" data-pin="0">Старт</button><button type="button" data-pin="1">Цель</button>':'')+'<button type="button" id="undo">Отменить точку</button>'}</div>
+ ${!moving&&!nade&&!tip?field('legend','Подписи точек через запятую',old?.legend?.join(', '),false,200):''}
+ ${call||tip?'<details class="choose"><summary>Гранаты к плану</summary>'+entries.filter(n=>n.map===map&&n.tab==='nades'&&n.team===team).map(n=>'<label><input type="checkbox" name="links" value="'+(n.ref||n.id)+'" '+(old?.links?.includes(n.ref||n.id)?'checked':'')+'>'+esc(n.title)+' · '+esc(n.tag)+'</label>').join('')+'</details>':''}
+ </div></div>
+ <div id="warning" role="alert"></div>
+ <div class="editActions">${(managing?old?.shared:old?.custom)?'<button type="button" id="remove">'+(predefined?'Восстановить оригинал':'Удалить')+'</button>':''}<button type="button" data-action="close">Отмена</button><button type="submit" class="new">${managing?'Опубликовать':'Сохранить'}</button></div>
+ </form>`);
+ const form=$('#editForm'),read=()=>Object.fromEntries(new FormData(form)),history=[];
+ const selected=()=>{const d=read();return Number(d.count)===5?[d.lane1]:[d.lane1,d.lane2]};
+ function paint(){
+  let shape='';
+  if(moving){
+   if(customPath)form.elements.lane2.closest('label').hidden=read().count==='5';
+   const list=customPath?selected().map(k=>lanesAU[k][1]):old.routes;
+   shape=list.map((p,i)=>'<polyline points="'+p+'" stroke="'+(i?blue:green)+'" stroke-linecap="round" fill="none" stroke-width="3"/>').join('');
+  }else{
+   shape=pins.map((p,i)=>p?`<circle cx="${p[0]}" cy="${p[1]}" r="10" stroke="#111" stroke-width="2" fill="${nade&&!i?blue:green}"/><text x="${p[0]}" y="${p[1]+4}" text-anchor="middle" font-size="12" font-weight="800">${nade?(i?'Ц':'С'):i+1}</text>`:'').join('');
+   document.querySelectorAll('[data-pin]').forEach(b=>b.classList.toggle('chosen',Number(b.dataset.pin)===cursor));
+  }
+  const floor=map==='nuke'&&!moving&&(read().site||site)==='B'?'lower':map;
+  $('#sketch').innerHTML=`<svg viewBox="0 0 400 400" aria-label="Схема для редактирования"><image href="${floor}.png" width="400" height="400"/>${shape}</svg>`;
+ }
+ form.onchange=ev=>{
+  if(ev.target.tagName!=='SELECT')return;
+  if(ev.target.name==='count'){
+   const n=Number(ev.target.value),tag=form.elements.tag;
+   tag.value=tag.value.replace(/\b(?:[1-4] *\+ *[1-4]|5)\b/,n===5?'5':n+' + '+(5-n));
+  }
+  paint();
+ };
+ if(!moving){
+  $('#sketch').onclick=ev=>{
+   const box=$('#sketch svg').getBoundingClientRect();
+   const clamp=n=>Math.max(0,Math.min(400,Math.round(n*400)));
+   const p=[clamp((ev.clientX-box.left)/box.width),clamp((ev.clientY-box.top)/box.height)];
+   history.push({pins:structuredClone(pins),cursor});
+   $('#warning').textContent='';
+   if(nade||tip){pins[cursor]=p;if(nade&&!cursor)cursor=1}
+   else if(pins.length<5)pins.push(p);else $('#warning').textContent='Можно разместить до пяти отметок. Убери последнюю перед добавлением.';
+   paint();
+  };
+  $('#undo').onclick=()=>{if(history.length)({pins,cursor}=history.pop());else if(nade)pins[cursor]=null;else pins.pop();paint()};
+  form.querySelectorAll('[data-pin]').forEach(b=>b.onclick=()=>{cursor=Number(b.dataset.pin);paint()});
+ }
+ paint();
+ if($('#remove'))$('#remove').onclick=async ev=>{
+  if(!ev.target.dataset.confirm){ev.target.dataset.confirm='1';ev.target.textContent=managing?'Подтвердить для всех':'Подтвердить';return}
+  try{
+   await persist(changes.filter(x=>x.id!==old.id));
+   go(entries.find(e=>e.id===old.id)||entries.find(e=>e.map===map&&e.team===team&&e.tab===tab));notice(predefined?'Оригинал восстановлен':'Удалено');
+  }catch(e){$('#warning').textContent=e.message}
+ };
+ form.onsubmit=async ev=>{
+  ev.preventDefault();const d=read(),n=Number(d.count);
+  const v={map,tab,team,site:d.site||site,id:old?.id||[map,tab,team,'local-'+crypto.randomUUID()].join('/'),title:d.title,voice:d.voice,tag:d.tag,steps:d.steps.split('\n'),url:d.url,roles:d.roles?.split('\n'),plan:d.plan,technique:d.technique,flight:d.flight?.replace(',','.'),links:[...new FormData(form).getAll('links')].map(k=>Number(k)||k)};
+  if(old?.template)v.template=old.template;
+  if(nade){v.origin=pins[0];v.zone=pins[1];if(!v.origin){$('#warning').textContent='Отметь старт броска.';return}}
+  else if(tip)v.zone=pins[0];
+  else if(moving){v.counts=n===5?[5]:[n,5-n];if(customPath)v.lanes=selected()}
+  else{v.marks=pins;v.legend=d.legend.split(',')}
+  try{
+   const next=cleanItem(v);
+   await persist([...changes.filter(x=>x.id!==next.id),next]);
+   go(entries.find(x=>x.id===next.id));notice(managing?'Опубликовано для всех':'Сохранено');
+  }catch(e){$('#warning').textContent=e.message}
+ };
+}
