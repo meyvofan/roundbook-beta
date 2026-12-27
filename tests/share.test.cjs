@@ -1,6 +1,6 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 const context={document:{querySelector(){return null},addEventListener(){}},window:{addEventListener(){}},location:{hash:''},crypto,URL,CompressionStream,DecompressionStream,Blob,Response,btoa,atob,TextEncoder,TextDecoder,console};
-const src=['maps.js','anubis.js','editor.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8').split('const green=')[0]).join('\n');
+const src=['maps.js','anubis.js','navigation-data.js','navigation.js','timing.js','plays.js','tactics.js','editor.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8').split('const green=')[0]).join('\n');
 vm.runInNewContext(src+`;this.result={defaults,cloneCard,makePacket,readPacket,decodePacket,encodePacket,cleanItem,refresh(items){personal.items=items;rebuild();return entries.slice(defaults.length)}}`,context);
 const {defaults,cloneCard,makePacket,readPacket,encodePacket,decodePacket,cleanItem,refresh}=context.result;
 (async()=>{

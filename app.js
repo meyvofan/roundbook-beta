@@ -47,8 +47,10 @@ for(const [map,m] of Object.entries(maps)){
 }
 defaults.sort((a,b)=>Number(!!a.fast)-Number(!!b.fast));
 addAnubis(e=>defaults.push(e));
+prepareAnubis(defaults);
 let entries=defaults.slice();
 const green='#c2fb55',blue='#53d9ff',dialog=$('#dialog');
+let playback;
 let current,visible,frame,progress=0,speed=1,last,scale=1,dx=0,dy=0,lower,toastTimer;
 let fav=new Set();
 try{fav=new Set(JSON.parse(localStorage.getItem('roundbook-saved')||'[]'))}catch{}
@@ -79,21 +81,22 @@ function render(){
  $('#detail').innerHTML=`<div class="line"><div class="tags"><b class="${team}">${team}</b>${esc(tag)}</div><div class="line">${canEdit()?btn("edit","edit",managing?"Редактировать для всех":"Редактировать"):""}${btn('link','link','Скопировать ссылку')}${btn('save','save',fav.has(id)?'Убрать из избранного':'В избранное','plain '+(fav.has(id)?'saved':''))}</div></div>
  <h1>${esc(title)}</h1>${roundInfo(current)}
  <div class="quote"><div class="line"><b>${icon(tab==='calls'?'mic':tab)}${({calls:'В голосовой чат',nades:'Задача гранаты',positions:'Главное правило',tips:'Идея'})[tab]}</b>${btn('copy','copy','Скопировать текст')}</div><p>${esc(voice)}</p></div>
- ${lineupHTML(current)}<div><h3>${esc(heading)}</h3><ol>${steps.map((x,i)=>'<li><i>'+(i+1)+'</i><span>'+esc(x)+'</span></li>').join('')}</ol></div>
+ ${current.tracks?shotList(compileTracks(current.tracks),true):""}${lineupHTML(current)}<div><h3>${esc(heading)}</h3><ol>${steps.map((x,i)=>'<li><i>'+(i+1)+'</i><span>'+esc(x)+'</span></li>').join('')}</ol></div>
  ${plan?'<details><summary>'+icon('plan')+'План Б</summary><p>'+esc(plan)+'</p></details>':''}
  ${extrasHTML(current)}${tab==='nades'&&!current.origin?'<p class="note">Зона показана приблизительно. Прицел и способ броска проверь на тренировочном сервере.</p>':''}`;
  for(const selector of ['#detail','#side'])$(selector).scrollTop=0;
- lower=!!s.lower&&!current.routes;
+ lower=current.tracks?current.floor==="lower":!!s.lower&&!current.routes;
  draw();
 }
 function draw(){
  pause();progress=0;scale=1;dx=dy=0;
  const {map,s,routes,legend,marks,zone,tag}=current;
  const m=maps[map],nuke=map==='nuke',other=nuke&&!!s.lower!==lower;
- const routeLines=lower?s.down:routes;
+ const routeLines=current.tracks?(lower===(current.floor==='lower')?routes:null):lower?s.down:routes;
+ playback=current.tracks&&routeLines?compileTracks(current.tracks):null;
  const showRoutes=routes&&routeLines;const counts=current.counts||[current.fast?5:3,2];
- const colors=[green,blue,'#ffb454','#d2a4ff','#ff899e'];
- let svg='<defs>'+colors.map((c,i)=>`<marker id="arrow${i}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.3" markerHeight="4.3" orient="auto-start-reverse"><path d="M0 0 10 5 0 10 2 5Z" fill="${c}"/></marker>`).join('')+'</defs>';
+ const colors=current.tracks?trackColors:[green,blue,'#ffb454','#d2a4ff','#ff899e'];
+ let svg='<defs>'+colors.map((c,i)=>`<marker id="arrow${i}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.2" markerHeight="5.2" orient="auto-start-reverse"><path d="M0 0 10 5 0 10 2 5Z" fill="${c}"/></marker>`).join('')+'</defs>';
  svg+='<image href="'+(lower?'lower':map)+'.png" width="400" height="400"/>';
  for(const [key,site] of Object.entries(m.sites)){
   if(nuke&&!!site.lower!==lower)continue;
@@ -103,21 +106,23 @@ function draw(){
  if(labelsOn)svg+=labels(lower?'lower':map);
  if(showRoutes)routes.forEach((_,i)=>{
   const pts=routeLines[i];
-  svg+=`<g stroke-linejoin="round" stroke-linecap="round" fill="none"><polyline points="${pts}" stroke="#0a0d11" stroke-width="5.8" opacity=".8"/><polyline id="path${i}" points="${pts}" stroke="${colors[i]}" stroke-width="2.8" marker-end="url(#arrow${i})"/></g>`;
+  svg+=`<g stroke-linejoin="round" stroke-linecap="round" fill="none"><polyline points="${pts}" stroke="#0a0d11" stroke-width="3" opacity=".68"/><polyline id="path${i}" points="${pts}" stroke="${colors[i]}" stroke-width="1.55" marker-end="url(#arrow${i})"/></g>`;
+  svg+=directionMarks(pts,colors[i]);
  });
  if(!other&&zone&&current.origin)svg+=throwGraphic(current);
  if(!other&&zone){
   const [x,y]=zone,c=tag==='Огонь'?'#ff9556':tag==='Флеш'?'#ffeb8c':green;
   svg+=`<circle cx="${x}" cy="${y}" r="${current.origin?13:22}" stroke="${c}" stroke-dasharray="4 3" fill="${c}" fill-opacity=".19" stroke-width="2"/>${current.tab==='tips'?'':'<circle cx="'+x+'" cy="'+y+'" r="5" fill="'+c+'" stroke="#12151a" stroke-width="2"/>'}`;
  }
- function dot(x,y,c,text){return `<g class="player" transform="translate(${x},${y})"><circle r="10.4" fill="${c}" opacity=".21"/><circle r="8" fill="${c}" stroke="#10151b" stroke-width="1.5"/><text y="3.3" text-anchor="middle" fill="#0b1014" font-size="9.5" font-weight="850">${text}</text></g>`}
+ function dot(x,y,c,text){return `<g class="player" transform="translate(${x},${y})">${showRoutes?'':'<circle r="10.4" fill="'+c+'" opacity=".21"/>'}<circle r="${showRoutes?7:8}" fill="${c}" stroke="#10151b" stroke-width="1.5"/><text y="${showRoutes?2.8:3.3}" text-anchor="middle" fill="#0b1014" font-size="${showRoutes?8:9.5}" font-weight="850">${text}</text></g>`}
  if(!other&&marks)marks.forEach(([x,y],i)=>svg+=dot(x,y,colors[i],i+1));
- if(showRoutes)routes.forEach((_,i)=>svg+=dot(0,0,colors[i],counts[i]));
+ if(playback)svg+='<g id="trackFrame"></g>';
+ else if(showRoutes)routes.forEach((_,i)=>svg+=dot(0,0,colors[i],counts[i]));
  const view=nuke?(lower?'124 100 202 220':'5 39 395 326'):map==='mirage'?'10 21 390 355':'-7 -4 414 408';
  const floors=nuke?`<button data-action="upper" class="floor ${lower?'':'active'}">Верх</button><button data-action="lower" class="floor ${lower?'active':''}">Низ</button>`:'';
  $('#board').innerHTML=`<div class="line bar"><b>${icon('map')}${m.name}</b><div class="line">${floors}${btn('labels','label','Подписи позиций',labelsOn?'mini on':'mini')}${btn('minus','minus','Отдалить','mini')}${btn('plus','plus','Приблизить','mini')}${btn('big',$('#board').classList.contains('big')?'close':'big','Развернуть или свернуть','mini')}</div></div>
  <div id="screen"><svg id="radar" viewBox="${view}" role="img" aria-label="${esc(current.title)}. ${esc(legend.join(', '))}">${svg}</svg></div>
- <div class="legend">${other&&!showRoutes?'Схема на другом этаже':legend.map((l,i)=>'<span><i style="background:'+(current.origin&&i===0?blue:zone&&tag==='Огонь'?'#ff9556':zone&&tag==='Флеш'?'#ffeb8c':current.origin?green:colors[i])+'"></i>'+(routes?(counts[i])+' · ':marks&&marks.length>1?(i+1)+' · ':'')+esc(l)+'</span>').join('')}</div>
+ <div class="legend">${(other||current.tracks)&&!showRoutes?'Схема на другом этаже':legend.map((l,i)=>'<span><i style="background:'+(current.origin&&i===0?blue:zone&&tag==='Огонь'?'#ff9556':zone&&tag==='Флеш'?'#ffeb8c':current.origin?green:colors[i])+'"></i>'+(current.tracks?'':routes?(counts[i])+' · ':marks&&marks.length>1?(i+1)+' · ':'')+esc(l)+'</span>').join('')}</div>
  <div class="controls">${showRoutes?btn('play','play','Воспроизвести схему','play')+btn('reset','reset','В начало')+'<input aria-label="Ход розыгрыша" type="range" min="0" max="1000" value="0"><output></output><button data-action="speed" class="mini">'+speed+'×</button>':'<span class="note">'+(other?'Переключи этаж, чтобы увидеть отметку.':current.origin?'Линия связывает старт с целью. Траекторию смотри в видео.':zone?'Пунктир обозначает примерную зону.':'Цифры отмечают позиции игроков.')+'</span>'}</div>`;
  if(showRoutes){move();$('.controls input').oninput=e=>{progress=e.target.value/1000;move()}}
  const area=$('#screen');
@@ -125,21 +130,23 @@ function draw(){
  area.onpointermove=e=>{if(area.hasPointerCapture(e.pointerId)){dx=e.clientX-area.start[0];dy=e.clientY-area.start[1];zoom(0)}};
 }
 function move(){
- document.querySelectorAll('.player').forEach((el,i)=>{
+ if(playback)$('#trackFrame').innerHTML=trackFrame(playback,current.tracks,progress*playback.duration);
+ else document.querySelectorAll('.player').forEach((el,i)=>{
   const path=$('#path'+i);if(!path)return;
   const len=path.getTotalLength(),p=path.getPointAtLength(8+(len-22)*progress);
   el.setAttribute('transform','translate('+p.x+','+p.y+')');
  });
  $('.controls input').value=progress*1000;
  $('.controls input').style.setProperty('--progress',progress*100+'%');
- $('.controls output').textContent='0:0'+Math.floor(progress*8)+' / 0:08';
+ const duration=playback?.duration||8;
+ $('.controls output').textContent=timeLabel(progress*duration)+' / '+timeLabel(duration);
 }
 function pause(){
  cancelAnimationFrame(frame);frame=null;
  if($('.play')){$('.play').innerHTML=icon('play');$('.play').title='Воспроизвести схему';$('.play').setAttribute('aria-label','Воспроизвести схему')}
 }
 function tick(time){
- progress=Math.min(1,progress+(time-last)*speed/8000);last=time;move();
+ progress=Math.min(1,progress+(time-last)*speed/(1000*(playback?.duration||8)));last=time;move();
  if(progress===1)pause();else frame=requestAnimationFrame(tick);
 }
 function zoom(d){
@@ -170,7 +177,15 @@ function browse(saved){
  input.oninput=()=>{
   const q=input.value.toLowerCase().trim().split(/\s+/);
   const hits=entries.filter(e=>{
-   const full=[maps[e.map].name,e.map,e.title,e.site,e.tag,tabs[e.tab],e.team,e.team==='T'?'атака':'защита',e.voice,e.src?.label,e.src?.event,e.aim,...e.steps].join(' ').toLowerCase();
+   let full=[maps[e.map].name,e.map,e.title,e.site,e.tag,tabs[e.tab],e.team,e.team==='T'?'атака':'защита',e.voice,e.src?.label,e.src?.event,e.aim,...e.steps].join(' ').toLowerCase();
+   if(e.map==='anubis'){
+    full+=' '+[e.plan,...(e.roles||[]),...(e.legend||[])].join(' ').toLowerCase();
+    for(const [,,name,aliases] of spotsAU){
+     if(!aliases)continue;
+     const names=[name,...aliases].map(s=>s.toLowerCase());
+     if(names.some(s=>full.includes(s)))full+=' '+names.join(' ');
+    }
+   }
    return (!saved||fav.has(e.id))&&q.every(w=>full.includes(w));
   });
   $('#results').innerHTML=hits.map(e=>itemHTML(e,true)).join('')||'<p>'+(saved&&!fav.size?'Сохраняй материалы значком закладки рядом с заголовком.':'Ничего не найдено. Попробуй другое название.')+'</p>';
@@ -220,6 +235,12 @@ document.addEventListener('click',ev=>{
  case 'labels':labelsOn=!labelsOn;draw();break;
  case 'minus':zoom(-.5);break;
  case 'plus':zoom(.5);break;
+ case 'seekShot':{
+  if(!playback&&current.tracks){lower=current.floor==='lower';draw()}
+  const shot=playback?.shots[Number(el.dataset.shot)];
+  if(shot){pause();progress=(shot.at+Math.min(.4,shot.flight*.25))/playback.duration;move();if(innerWidth<1001)$('#board').scrollIntoView()}
+  break;
+ }
  case 'reset':pause();progress=0;move();break;
  case 'speed':speed=speed===1?1.5:speed===1.5?2:speed===2?.5:1;el.textContent=speed+'×';break;
  case 'play':
@@ -241,7 +262,7 @@ function labels(map){
   dust2:[[74,141,'Тоннель'],[171,127,'Мид'],[248,124,'Шорт'],[307,169,'Длина'],[191,74,'КТ']],
   inferno:[[187,118,'Гробы'],[247,76,'КТ'],[143,183,'Банан'],[220,243,'Мид'],[271,294,'Шорт'],[278,352,'Ковры'],[368,340,'Яма']],
   ancient:[[92,185,'Мейн'],[126,166,'Пончик'],[189,211,'Мид'],[201,139,'Красная'],[257,149,'Пещера'],[351,214,'Рампа']],
-  anubis:[[110,285,'Руины'],[85,207,'Ворота'],[163,153,'Храм'],[196,120,'Дворец'],[156,249,'Кон B'],[182,213,'Мост'],[221,188,'Двери'],[225,246,'Канал'],[300,263,'T-лестница'],[293,225,'Лодки'],[354,158,'Мейн'],[262,165,'Дорожка'],[261,86,'Heaven']],
+  anubis:spotsAU,
   cache:[[125,159,'Зиг'],[221,107,'Мейн'],[161,189,'Хайвей'],[238,226,'Мид'],[145,274,'Вент'],[233,325,'B-мейн']],
   nuke:[[153,248,'Лобби'],[223,103,'Рампа'],[191,178,'Радио'],[178,277,'Улица'],[263,245,'Мейн']],
   lower:[[224,124,'Рампа'],[269,189,'Двери'],[178,243,'Вент']]

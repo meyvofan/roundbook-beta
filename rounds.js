@@ -1,7 +1,7 @@
 'use strict';
 function cloneCard(item){
  const card={...item,id:[item.map,item.tab,item.team,'local-'+crypto.randomUUID()].join('/')};
- if(item.routes&&item.map!=='anubis'){
+ if(!item.tracks&&item.routes&&item.map!=='anubis'){
   card.template=item.template||item.id;
   card.counts=item.counts||(item.routes.length===1?[5]:[3,2]);
  }
@@ -105,15 +105,17 @@ async function receiveCard(code,fromURL=false){
   if(fromURL&&location.hash!=='#'+code)return;
   const {map,team,site,tab,title,voice,steps,plan,roles,links}=card;
   const highlights=links?.map(k=>[...items,...defaults].find(n=>(n.ref||n.id)===k).title)||[];
-  const routes=card.lanes?.map(k=>lanesAU[k][1])||defaults.find(d=>d.id===card.template)?.routes||[];
+  const routes=card.tracks?.map(trackLine)||card.lanes?.map(k=>lanesAU[k][1])||defaults.find(d=>d.id===card.template)?.routes||[];
   const pins=card.marks||[card.origin,card.zone].filter(Boolean);
   modal('Тебе прислали материал',`
    <p class="note">${maps[map].name} · ${team} · ${site} · ${tabs[tab]}</p>
    <h3>${esc(title)}</h3><p>${esc(voice)}</p>
    <svg class="roundPreview" viewBox="0 0 400 400" aria-label="Превью тактики">
-   <image href="${map==='nuke'&&site==='B'&&!routes.length?'lower':map}.png" width="400" height="400"/>
-   ${routes.map((r,i)=>'<polyline points="'+r+'" stroke="'+(i?blue:green)+'" stroke-width="4" fill="none"/>').join('')}
+   <image href="${map==='nuke'&&(card.floor==='lower'||site==='B'&&!routes.length)?'lower':map}.png" width="400" height="400"/>
+   ${routes.map((r,i)=>'<polyline points="'+r+'" stroke="'+trackColors[i]+'" stroke-width="1.5" fill="none"/>').join('')}
+   ${card.tracks?trackFrame(compileTracks(card.tracks),card.tracks,0):''}
    ${pins.map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="9" stroke="#111" stroke-width="2" fill="'+(i?blue:green)+'"/>').join('')}</svg>
+   ${card.tracks?shotList(compileTracks(card.tracks)):''}
    <ol>${steps.map(t=>'<li>'+esc(t)+'</li>').join('')}</ol>
    ${roles.length?'<h3>Роли</h3>'+roles.map(r=>'<p>'+esc(r)+'</p>').join(''):''}
    ${highlights.length?'<h3>Гранаты</h3><p>'+esc(highlights.join(' · '))+'</p>':''}

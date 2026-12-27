@@ -1,5 +1,5 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
-const src=['maps.js','anubis.js','editor.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
+const src=['maps.js','anubis.js','navigation-data.js','navigation.js','timing.js','plays.js','tactics.js','editor.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
 function app(){
  const nodes={},store=new Map();
  function find(k){if(k.startsWith('meta'))return null;return nodes[k]??={innerHTML:'',classList:{toggle(){},contains(){return false}},style:{setProperty(){}},querySelector(){return null},querySelectorAll(){return []},showModal(){this.open=true},close(){this.open=false},setAttribute(){}}}
@@ -39,3 +39,108 @@ function app(){
  }
  console.log('2 isolated stores: link, preview, confirmation, reload and render OK');
 })().catch(err=>{console.error(err);process.exitCode=1});
+
+{
+ const {context,find}=app();
+ const input=find('dialog input');
+ input.focus=()=>{};
+ input.value='камера';
+ vm.runInNewContext('browse(false)',context);
+ const results=find('#results').innerHTML;
+ assert.match(results,/Камера у A/);
+ input.value='дорожка';
+ input.oninput();
+ assert.equal(find('#results').innerHTML,results);
+ const labels=vm.runInNewContext("labels('anubis')",context);
+ for(const name of ['Мейн B','Мейн А','Хевен','Вода','Стеирс','Темпл','Т Спавн','КТ Спавн','Окно','Рукав']){
+  assert.equal(labels.split('>'+name+'</text>').length,2,name);
+ }
+ for(const [name,alias] of [['Мейн B','Ворота'],['Мейн А','A-мейн'],['Хевен','Heaven'],['Вода','Лодки'],['Стеирс','T-лестница'],['Темпл','Храм'],['Темпл','Дворец']]){
+  input.value='anubis '+alias;
+  input.oninput();
+  const hits=find('#results').innerHTML;
+  assert.match(hits,/<button/);
+  input.value='anubis '+name;
+  input.oninput();
+  if(name.startsWith('Мейн'))assert(hits.includes(name),alias);
+  else assert.equal(find('#results').innerHTML,hits,alias);
+ }
+}
+
+const test=require('node:test');
+const track=(count,y)=>({count,points:[[0,y,1,1],[36,y,.5,3],[54,y,1,0]],throws:[]});
+const flash={player:1,kind:'Флеш',at:4,flight:2,target:[120,150]};
+test('Разный темп, паузы и перемотка через бросок',()=>{
+ const {context}=app(),tracks=[track(3,10),track(2,50)];
+ tracks[0].throws.push(flash);
+ tracks[1].points=[[0,50,2,0],[360,50,1,0]];
+ const plan=context.compileTracks(tracks),[a,b]=plan.paths;
+ assert.equal(a.position(.5)[0],0);
+ assert.equal(a.position(2)[0],18);
+ assert.equal(a.position(4)[0],36);
+ assert.equal(b.position(4)[0],144);
+ assert.equal(a.position(7)[0],45);
+ assert.equal(a.position(10)[0],54);
+ assert.equal(plan.duration,10);
+ assert.equal(plan.shots[0].origin[0],36);
+ const frame=time=>context.trackFrame(plan,tracks,time);
+ const flight=frame(5);
+ assert.match(frame(4.1),/>Флеш<\/text>/);
+ assert.doesNotMatch(flight,/Флеш/);
+ assert.doesNotMatch(frame(6),/Флеш/);
+ assert.match(flight,/cx="78" cy="80"/);
+ assert.match(frame(6),/fill-opacity/);
+ assert.doesNotMatch(frame(7),/Флеш/);
+ assert.doesNotMatch(frame(3.9),/Флеш/);
+ assert.equal(frame(5),flight);
+});
+for(const counts of [[2,2,1],[3,1,1],[1,1,1,1,1]]){
+ test('Сохранение, обмен и повторное открытие '+counts.join('+'),async()=>{
+  const a=app(),b=app(),card=a.cloneCard(a.current);
+  card.tracks=counts.map((n,k)=>track(n,30*k));
+  card.tracks.at(-1).throws.push({...flash,kind:'Дым'});
+  await a.persist([card]);
+  await a.loadCards();
+  const saved=a.all().find(e=>e.id===card.id);
+  assert.equal(saved.routes.length,counts.length);
+  assert.equal(saved.lanes,undefined);
+  await a.shareCard(saved);
+  await b.receiveCard(a.find('#outgoing').value.split('#')[1]);
+  assert.match(b.find('#dialog').innerHTML,/№5/);
+  assert.equal(b.mine().length,0);
+  await b.find('#addRound').onclick({currentTarget:{}});
+  await b.loadCards();
+  const copy=b.mine()[0];
+  assert.notEqual(copy.id,card.id);
+  assert.deepEqual(structuredClone(copy.tracks),card.tracks);
+  b.context.location.hash='#'+copy.id;b.render();
+  assert.equal((b.find('#board').innerHTML.match(/id="path/g)||[]).length,counts.length);
+  assert.equal(b.find('.controls output').textContent,'0:00 / 0:24');
+  assert.match(b.find('#detail').innerHTML,/№5/);
+  const list=a.context.shotList(a.context.compileTracks(card.tracks),true);
+  assert.match(list,/Последовательность гранат/);
+  assert.match(list,/1\.<\/span> Дым/);
+  assert.doesNotMatch(list,/полёт|\d с[ <]/);
+ });
+}
+test('Проверка состава, точек, скорости и бросков при импорте',()=>{
+ const a=app(),card=a.cloneCard(a.current);
+ const check=tracks=>a.context.cleanItem({...card,tracks});
+ for(const bad of [{count:4},{points:[]},{points:[[401,4,1,0]]},{points:[[0,0,0,1]]},{points:[[0,0,1,-1]]}]){
+  assert.throws(()=>check([{...track(5,2),...bad}]));
+ }
+ for(const bad of [{kind:'unknown'},{player:6},{at:-1},{flight:0},{target:[1,Infinity]}]){
+  assert.throws(()=>check([{...track(5,2),throws:[{...flash,...bad}]}]));
+ }
+ assert.throws(()=>check([{...track(5,2),throws:Array(5).fill(flash)}]));
+});
+test('Старые коллы можно преобразовать без изменения оригинала',()=>{
+ const a=app();
+ for(const old of a.all().filter(e=>e.tab==='calls')){
+  const tracks=a.context.startTracks(old,old.map,old.team,old.site);
+  const c=a.context.cleanItem({...old,tracks});
+  const copy=a.cloneCard({...old,...c});
+  assert.equal(copy.tracks.reduce((sum,t)=>sum+t.count,0),old.roster||5);
+  if(old.tracks)assert.notEqual(tracks,old.tracks);
+ }
+});

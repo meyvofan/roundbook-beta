@@ -204,3 +204,55 @@ dialog:has(#startRound) .line h3{margin:12px 0}
 @media(max-width:405px){.top .brand:has(~.tools .auth){font-size:0}.top .brand img{width:30px}}
 @media(min-width:1001px) and (max-width:1120px){.top{gap:14px}.top .brand{font-size:1.04rem}nav{gap:10px}nav button{font-size:.88rem}}
 
+
+#legacySketch[hidden],#advanced[hidden],#tactics[hidden]{display:none}
+#tactics{margin:14px 0 22px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.tkLayout,.tkTop,.tkRow,.tkPair{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tkTop{justify-content:space-between;margin-bottom:12px}
+.tkTop label{display:flex;gap:10px;align-items:center;color:#cdd5de}
+.tkLayout{display:grid;grid-template-columns:1.28fr 1fr;align-items:start;gap:16px}
+.tkLayout svg{display:block;width:100%;aspect-ratio:1;background:#0d1218;border:1px solid var(--line);border-radius:12px;touch-action:none;cursor:crosshair}
+.tkLayout svg circle[data-index]{cursor:grab}
+#tactics button,#tactics select{font:600 .85rem Onest,Arial;color:#e5e9f1;border:1px solid #343e4a;border-radius:8px;background:#1a222e;padding:9px 10px;min-height:37px;cursor:pointer}
+#tactics button:hover,#tactics button.selected{color:var(--hi);background:#283121;border-color:var(--hi)}
+#tactics .tkGroup{color:var(--ink);border-bottom:3px solid var(--ink);min-width:40px}
+#tactics .tkGroup.selected{background:var(--ink);color:#111820;border-color:var(--ink)}
+.tkLayout .fields{gap:10px}
+.tkPair{display:grid;grid-template-columns:1fr 1fr}
+#tactics .tkPair input{padding:7px 10px;height:38px}
+#tactics .tkRow select{width:auto;flex:1;margin:0;min-width:0}
+#tactics [role=status]{color:#ffcb83}
+#tactics input[type=range]{accent-color:var(--hi);padding:0;cursor:pointer}
+.shotRow{font-size:.9rem;margin:4px 0}
+.shotRow span{display:inline-block;width:1.6em;color:#aab8c6}
+.shotRow b{float:right}
+#tactics:not([hidden])+.columns{grid-template-columns:1fr 1fr}
+#tactics:not([hidden])+.columns>.fields:first-child{display:grid;grid-template-columns:1fr 1fr;grid-column:1/-1}
+#tactics:not([hidden])+.columns>.fields:last-child{grid-column:1/-1}
+@media(max-width:720px){
+ .tkLayout,#tactics:not([hidden])+.columns>.fields:first-child{grid-template-columns:1fr}
+ #tactics button,#tactics select{padding:7px;font-size:.81rem}
+ .tkRow{gap:5px}
+ .tkTop .tkRow{order:3;width:100%}
+ .tkGroup{flex:1}
+}
+button.shotRow{width:100%;display:block;text-align:left;background:#1a222e;border:1px solid var(--line);border-radius:8px;padding:10px;color:#e5e9f1}
+button.shotRow:hover{border-color:var(--hi)}
+
+.tkCounts,.tkCounts label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tkCounts{margin:0 0 14px;font-size:.88rem}
+.tkCounts span{color:#a7b5c5}
+#tactics .tkCounts button{margin-left:auto;background:transparent;color:#ffbbb4}
+#tactics [data-tool=addLine],.editList .addRow{color:var(--hi);border:1px dashed #617046;background:#20291a}
+.tkTop .tkRow{flex:1}
+.tkTop .tkGroup{white-space:nowrap}
+.editList{display:grid;align-content:start;gap:8px;min-width:0}
+.editList b{font-size:.9rem;font-weight:550;color:#d4dbe3}
+.editList button{padding:9px;border-radius:8px;cursor:pointer}
+.editList .addRow:disabled{opacity:.5;cursor:default}
+.editRow{display:grid;grid-template-columns:22px 1fr 30px;gap:5px;align-items:center;margin-bottom:6px}
+.editRow span{color:var(--hi);font-weight:700;font-size:.85rem}
+.editRow button{color:#c4cbd3;background:transparent;font-size:1.2rem;padding:5px}
+.editRow button:hover{color:#ffaaa0;background:#432726}
+.fields .editRow textarea{margin:0;min-width:0;padding:8px}
+@media(max-width:720px){.tkTop .tkRow{flex:auto}.tkCounts{font-size:.83rem}.tkCounts span{flex:1}.tkTop .tkGroup{flex:auto}}
