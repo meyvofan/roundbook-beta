@@ -92,7 +92,7 @@ function draw(){
  const m=maps[map],nuke=map==='nuke',other=nuke&&!!s.lower!==lower;
  const routeLines=lower?s.down:routes;
  const showRoutes=routes&&routeLines;const counts=current.counts||[current.fast?5:3,2];
- const colors=[green,blue];
+ const colors=[green,blue,'#ffb454','#d2a4ff','#ff899e'];
  let svg='<defs>'+colors.map((c,i)=>`<marker id="arrow${i}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.3" markerHeight="4.3" orient="auto-start-reverse"><path d="M0 0 10 5 0 10 2 5Z" fill="${c}"/></marker>`).join('')+'</defs>';
  svg+='<image href="'+(lower?'lower':map)+'.png" width="400" height="400"/>';
  for(const [key,site] of Object.entries(m.sites)){
