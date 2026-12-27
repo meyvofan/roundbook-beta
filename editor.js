@@ -99,13 +99,14 @@ let role=cloud?'guest':'offline',managing=false;
 let personal={revision:0,items:[]},catalog={revision:0,items:[]};
 function canEdit(){return ready&&role!=='guest'}
 function accountTools(){
+ if(managing&&!cloud)return '<button class="auth" data-action="admin">Публикация · '+publisher.count()+'</button>';
  if(!ready)return cloud?'<button class="auth" data-action="retry">Обновить</button>':'';
  return '<button class="auth" data-action="rounds">Мои раунды</button>'+btn('library','edit','Мои материалы','box');
 
 
 }
 function changeScope(){
- if(role!=='admin'||!ready||busy)return;
+ if(!cloud||role!=='admin'||!ready||busy)return;
  managing=!managing;
  filterBy='';rebuild();render();
  notice(managing?'Режим администратора · личные правки скрыты':'Режим личных материалов');
@@ -144,14 +145,23 @@ async function loadCards(){
    if(!['guest','player','admin'].includes(data.role))throw Error();
    role=data.role;
    catalog={revision:data.catalog.revision,items:data.catalog.items.map(cleanItem)};
-  }else data=JSON.parse(localStorage.getItem(storeKey)||'{"revision":0,"items":[]}');
+  }else{
+   if(managing)return;
+   if(typeof fetch==='function'&&/^https?:$/.test(location.protocol)){
+    try{catalog=await publisher.publicCatalog()}
+    catch{notice('Общий каталог не загрузился. Показаны встроенные материалы.')}
+   }
+   data=JSON.parse(localStorage.getItem(storeKey)||'{"revision":0,"items":[]}');
+  }
   personal={revision:data.revision,items:data.items.map(cleanItem)};
   ready=true;rebuild();render();
+  if(!cloud)publisher.init();
  }catch{ready=false;render();notice('Не удалось загрузить правки. Обнови страницу.')}
 }
 async function persist(items){
  if(!canEdit()||busy||managing&&role!=='admin')throw Error('Проверь вход в аккаунт и обнови страницу.');
  if(items.length>300)throw Error('В этом разделе можно хранить до 300 правок.');
+ if(managing&&!cloud){publisher.stage(items);return}
  busy=true;
  try{
   const next=items.map(cleanItem);
@@ -172,6 +182,7 @@ async function persist(items){
 }
 function library(){
  if(!canEdit())return;
+ if(managing&&!cloud)return publisher.panel();
  if(managing){
   modal('Опубликованные правки','<p>Администратор · изменения видны всем. Чтобы изменить карточку, открой её и нажми карандаш.</p><div class="shelf">'+(changes.length?entries.filter(e=>e.shared).map(e=>itemHTML(e,true)).join(''):'<p class="note">Общая база пока совпадает с исходной версией.</p>')+'</div>');
   return;
@@ -213,7 +224,7 @@ function editItem(old,context=old||current){
  const buys=[...new Set(['Полный закуп','Форс-бай','Эко','Полуэко','Пистолетный раунд','Бонусный раунд',startingTag])];
  const area=predefined||old?.template?'<strong>Участок '+site+'</strong>':select('site','Участок',[['A','A'],['B','B'],['M','Мид']],site);
  modal(label,`<form id="editForm">
- <p class="note">${maps[map].name} · ${team} · ${tabs[tab]} · ${managing?'Общая база · увидят все посетители':cloud?'Личная версия · только для тебя':'На этом устройстве'}</p>
+ <p class="note">${maps[map].name} · ${team} · ${tabs[tab]} · ${managing?(cloud?'Общая база · увидят все посетители':'Черновик общего каталога · публикация отдельной кнопкой'):cloud?'Личная версия · только для тебя':'На этом устройстве'}</p>
  ${call?'<button type="button" class="new" id="advanced">Маршруты, скорость и гранаты</button><section id="tactics" hidden></section>':''}
  <div class="columns"><div class="fields">
  ${field('title','Название',old?.title,true,80)}
@@ -233,7 +244,7 @@ function editItem(old,context=old||current){
  ${call||tip?'<details class="choose"><summary>Гранаты к плану</summary>'+entries.filter(n=>n.map===map&&n.tab==='nades'&&n.team===team).map(n=>'<label><input type="checkbox" name="links" value="'+(n.ref||n.id)+'" '+(old?.links?.includes(n.ref||n.id)?'checked':'')+'>'+esc(n.title)+' · '+esc(n.tag)+'</label>').join('')+'</details>':''}
  </div></div>
  <div id="warning" role="alert"></div>
- <div class="editActions">${(managing?old?.shared:old?.custom)?'<button type="button" id="remove">'+(predefined?'Восстановить оригинал':'Удалить')+'</button>':''}<button type="button" data-action="close">Отмена</button><button type="submit" class="new">${managing?'Опубликовать':'Сохранить'}</button></div>
+ <div class="editActions">${(managing?old?.shared:old?.custom)?'<button type="button" id="remove">'+(predefined?'Восстановить оригинал':'Удалить')+'</button>':''}<button type="button" data-action="close">Отмена</button><button type="submit" class="new">${managing?(cloud?'Опубликовать':'В черновики'):'Сохранить'}</button></div>
  </form>`);
  const form=$('#editForm'),read=()=>Object.fromEntries(new FormData(form)),history=[];
  for(const list of form.querySelectorAll('.editList')){
@@ -303,7 +314,7 @@ function editItem(old,context=old||current){
  }
  paint();
  if($('#remove'))$('#remove').onclick=async ev=>{
-  if(!ev.target.dataset.confirm){ev.target.dataset.confirm='1';ev.target.textContent=managing?'Подтвердить для всех':'Подтвердить';return}
+  if(!ev.target.dataset.confirm){ev.target.dataset.confirm='1';ev.target.textContent=managing&&cloud?'Подтвердить для всех':'Подтвердить';return}
   try{
    await persist(changes.filter(x=>x.id!==old.id));
    go(entries.find(e=>e.id===old.id)||entries.find(e=>e.map===map&&e.team===team&&e.tab===tab));notice(predefined?'Оригинал восстановлен':'Удалено');
@@ -320,7 +331,7 @@ function editItem(old,context=old||current){
   try{
    const next=cleanItem(v);
    await persist([...changes.filter(x=>x.id!==next.id),next]);
-   go(entries.find(x=>x.id===next.id));notice(managing?'Опубликовано для всех':'Сохранено');
+   go(entries.find(x=>x.id===next.id));notice(managing?(cloud?'Опубликовано для всех':'В черновиках · открой «Публикация»'):'Сохранено');
   }catch(e){$('#warning').textContent=e.message}
  };
 }

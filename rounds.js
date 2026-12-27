@@ -12,7 +12,7 @@ function makePacket(item,all){
  if(card.links)card.links=card.links.map(k=>{
   const n=all.find(e=>e.tab==='nades'&&(e.ref||e.id)===k);
   if(!n)throw Error('Граната удалена. Обнови список гранат в редакторе.');
-  if(!n.custom)return k;
+  if(!n.custom&&defaults.some(d=>(d.ref||d.id)===k))return k;
   const attached=cloneCard(n);
   attachments.push(attached);
   return attached.id;
@@ -81,7 +81,8 @@ function myRounds(){
  };
 }
 async function shareCard(item){
- const base=location.href.split('#')[0];
+ const address=new URL(location.href);address.searchParams.delete('admin');address.hash='';
+ const base=address.href;
  const online=/^https?:$/.test(location.protocol);
  if(online&&!item.custom)return copy(base+'#'+item.id);
  try{
@@ -103,6 +104,7 @@ async function receiveCard(code,fromURL=false){
  try{
   const items=await decodePacket(code),[card]=items;
   if(fromURL&&location.hash!=='#'+code)return;
+  if(managing)return notice('Выйди из режима администратора для импорта в личные материалы.');
   const {map,team,site,tab,title,voice,steps,plan,roles,links}=card;
   const highlights=links?.map(k=>[...items,...defaults].find(n=>(n.ref||n.id)===k).title)||[];
   const routes=card.tracks?.map(trackLine)||card.lanes?.map(k=>lanesAU[k][1])||defaults.find(d=>d.id===card.template)?.routes||[];

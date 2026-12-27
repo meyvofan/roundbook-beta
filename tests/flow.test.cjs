@@ -1,5 +1,5 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
-const src=['maps.js','anubis.js','navigation-data.js','navigation.js','timing.js','plays.js','tactics.js','editor.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
+const src=['maps.js','anubis.js','navigation-data.js','navigation.js','timing.js','plays.js','tactics.js','editor.js','admin.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
 function app(){
  const nodes={},store=new Map();
  function find(k){if(k.startsWith('meta'))return null;return nodes[k]??={innerHTML:'',classList:{toggle(){},contains(){return false}},style:{setProperty(){}},querySelector(){return null},querySelectorAll(){return []},showModal(){this.open=true},close(){this.open=false},setAttribute(){}}}
@@ -143,4 +143,68 @@ test('Старые коллы можно преобразовать без из�
   assert.equal(copy.tracks.reduce((sum,t)=>sum+t.count,0),old.roster||5);
   if(old.tracks)assert.notEqual(tracks,old.tracks);
  }
+});
+
+test('Панель · права, личные данные, конфликт версий и общий каталог',async()=>{
+ const a=app(),b=app(),ctx=a.context;
+ const secret=['github','pat','test'].join('_');
+ const draft={...a.cloneCard(a.current),title:'Версия владельца'};
+ await a.persist([draft]);
+ const personal=a.store.get('roundbook-personal-2');
+ const home='https://meyvofan.github.io/roundbook-beta/';
+ Object.assign(ctx.location,{origin:new URL(home).origin,href:home,pathname:'/roundbook-beta/'});
+ ctx.window.top=ctx.window;ctx.AbortSignal=AbortSignal;
+ a.find('#dialog').addEventListener=()=>{};
+ a.find('#adminEnter').isConnected=true;
+ let sha='one',owner=false,write=false,puts=0;
+ let snapshot={revision:0,items:[]};
+ ctx.fetch=async(url,opt)=>{
+  assert.equal(new URL(url).origin,'https://api.github.com');
+  assert.equal(opt.headers.Authorization,'Bearer '+secret);
+  assert(!url.includes(secret));
+  if(url.endsWith('/user'))return Response.json({login:owner?'meyvofan':'visitor'});
+  if(url.endsWith('/roundbook-beta'))return Response.json({permissions:{push:write}});
+  if(opt.method==='PUT'){
+   assert.equal(url,'https://api.github.com/repos/meyvofan/roundbook-beta/contents/catalog.json');
+   const body=JSON.parse(opt.body);
+   assert.equal(body.branch,'main');assert.equal(body.sha,sha);
+   snapshot=JSON.parse(Buffer.from(body.content,'base64').toString('utf8'));
+   assert(!JSON.stringify(snapshot).includes(secret));
+   puts++;
+   return Response.json({content:{sha:'two'}});
+  }
+  return Response.json({sha,encoding:'base64',content:Buffer.from(JSON.stringify(snapshot)).toString('base64')});
+ };
+ const admin=vm.runInNewContext('publisher',ctx);
+ admin.login();
+ const login=async()=>{a.find('#adminKey').value=secret;await a.find('#adminEnter').onclick()};
+ await login();assert.match(a.find('#adminError').textContent,/владелец/);
+ owner=true;await login();assert.match(a.find('#adminError').textContent,/прав/);
+ write=true;await login();
+ assert.equal(vm.runInNewContext('managing',ctx),true);
+ assert.equal(a.mine().length,0);
+ assert.equal(a.find('#adminKey').value,'');
+ const edited={...a.current,title:'Новая общая тактика'};
+ await a.persist([edited]);
+ assert.equal(puts,0);assert.equal(admin.count(),1);
+ admin.panel();sha='changed';
+ await a.find('#adminPublish').onclick();
+ assert.equal(puts,0);assert.equal(admin.count(),1);
+ assert.match(a.find('#adminError').textContent,/другой вкладке/);
+ sha='one';await a.find('#adminPublish').onclick();
+ assert.equal(puts,1);assert.equal(admin.count(),0);
+ assert.equal(snapshot.items.length,1);assert.equal(snapshot.revision,1);
+ assert.equal(a.store.get('roundbook-personal-2'),personal);
+ admin.panel();
+ a.find('#adminLeave').onclick({target:{dataset:{}}});
+ assert.equal(a.mine()[0].title,draft.title);
+ assert.throws(()=>admin.stage([]));
+ b.context.AbortSignal=AbortSignal;
+ b.context.fetch=async(url,opt)=>{
+  assert.equal(url,'./catalog.json');assert.equal(opt.headers,undefined);
+  return Response.json(snapshot);
+ };
+ await b.loadCards();
+ assert.equal(b.all().find(e=>e.id===edited.id).title,edited.title);
+ assert.equal(b.mine().length,0);
 });

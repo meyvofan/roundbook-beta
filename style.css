@@ -256,3 +256,15 @@ button.shotRow:hover{border-color:var(--hi)}
 .editRow button:hover{color:#ffaaa0;background:#432726}
 .fields .editRow textarea{margin:0;min-width:0;padding:8px}
 @media(max-width:720px){.tkTop .tkRow{flex:auto}.tkCounts{font-size:.83rem}.tkCounts span{flex:1}.tkTop .tkGroup{flex:auto}}
+
+#adminLink[hidden]{display:none}
+#adminError{color:#ffbc83;font-size:.9rem}
+.adminRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.adminRow small{display:block;color:#a6b0bd;font-size:.78rem;margin-bottom:4px}
+.adminRow button{flex:none}
+#mode button{margin-left:auto}
+#adminPublish{margin:12px 0}
+#dialog:has(#adminLeave) details{margin:14px 0}
+#dialog:has(#adminLeave) summary{cursor:pointer}
+#dialog:has(#adminLeave) h3{margin:22px 0 8px}
+@media(max-width:720px){#mode button{width:100%;margin:6px 0 0}}

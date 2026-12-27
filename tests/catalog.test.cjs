@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const context={document:{querySelector(){return null},addEventListener(){}},URL};
-const src=['maps.js','anubis.js','navigation-data.js','navigation.js','timing.js','plays.js','tactics.js','editor.js','app.js'].map(file=>fs.readFileSync(file,'utf8').split('const green=')[0]).join('\n');
+const src=['maps.js','anubis.js','navigation-data.js','navigation.js','timing.js','plays.js','tactics.js','editor.js','admin.js','app.js'].map(file=>fs.readFileSync(file,'utf8').split('const green=')[0]).join('\n');
 vm.runInNewContext(src+';this.result={maps,entries,cleanItem,lanesAU,compileTracks}',context);
 const {entries,maps,lanesAU,cleanItem}=context.result;
 assert.equal(new Set(entries.map(e=>e.id)).size,entries.length);

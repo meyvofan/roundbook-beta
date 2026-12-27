@@ -72,6 +72,7 @@ function render(){
  document.body.classList.toggle('viewOnly',!canEdit());
  document.body.classList.toggle('managing',managing);
  $('#mode').hidden=!managing;
+ if(managing&&!cloud)$('#mode').innerHTML='<strong>Администратор</strong><span>Личные версии скрыты</span><button class="auth" data-action="admin">Черновики · '+publisher.count()+' / Публикация и выход</button>';
  $('#maps').innerHTML=Object.entries(maps).map(([k,v])=>`<button data-map="${k}" aria-pressed="${k===map}" class="map ${k===map?'active':''}"><img src="${k}.jpg" alt="">${v.name}${k===map?'<i>'+icon('check')+'</i>':''}</button>`).join('');
  $('#side').innerHTML=`<h2>${tab==='calls'?'Коллы на раунд':tabs[tab]}</h2><div class="teams">${['T','CT'].map(t=>`<button data-team="${t}" class="${t===team?'active':''}" aria-pressed="${t===team}">${icon(t)}${t==='T'?'Атака':'Защита'}</button>`).join('')}</div>
  ${filtersHTML()}<div class="list">${visible.map(e=>itemHTML(e)).join('')}</div>${canEdit()?'<button class="new" aria-label="Добавить" title="Добавить" data-action="create">'+icon("plus")+' Добавить</button>':''}<button class="shuffle" data-action="shuffle" aria-label="Случайный материал">${icon('shuffle')}<span>${tab==='calls'?'Случайный колл':'Другой вариант'}</span></button>`;
@@ -210,6 +211,7 @@ document.addEventListener('click',ev=>{
   return go(pool.find(e=>!map&&e.site===current.site)||pool[0]);
  }
  switch(action){
+ case 'admin':return publisher.login();
  case 'scope':return changeScope();
  case 'retry':return loadCards();
  case 'create':return editItem();
