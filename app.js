@@ -63,6 +63,14 @@ function go(item){
 function itemHTML(e,meta=false){
  return `<button class="item ${!meta&&e===current?'active':''}" data-id="${e.id}" ${!meta?'aria-pressed="'+(e===current)+'"':''}><span class="site ${e.site}">${e.site}</span><span><b>${esc(e.title)}</b><small>${e.custom?"Моё · ":""}${meta?[maps[e.map].name,e.team,tabs[e.tab]].join(' · '):esc(e.tag)}</small></span></button>`
 }
+const spotsMirage=[
+ [110,277,'КТ-спавн'],[350,148,'Т-спавн'],
+ [141,68,'Дом Б',['Дома Б','Доме Б','Апсы','Апартаменты','Апсов','Апсах']],
+ [50,108,'Форест'],[96,188,'Кухня'],[203,131,'Шорт'],[174,154,'Андер'],
+ [150,182,'Окно'],[239,192,'Мид'],[203,221,'Коннектор'],[162,245,'Джангл'],
+ [286,245,'Пит',['Пита','Рампа','Рампы','Рампу','Рампой']],
+ [272,301,'Палас'],[168,328,'Тикет',['Билет']]
+];
 const highlights=['anubis/calls/T/B','mirage/calls/T/A','inferno/calls/T/A',
  'dust2/calls/T/A','nuke/calls/T/A','ancient/calls/T/A','cache/calls/T/A'];
 // Концы линии и маркеры используют одни координаты. Последний штрих доходит до центра крестика.
@@ -280,9 +288,9 @@ function browse(saved){
   const q=input.value.toLowerCase().trim().split(/\s+/);
   const hits=entries.filter(e=>{
    let full=[maps[e.map].name,e.map,e.title,e.site,e.tag,tabs[e.tab],e.team,e.team==='T'?'атака':'защита',e.voice,e.src?.label,e.src?.event,e.aim,...e.steps].join(' ').toLowerCase();
-   if(e.map==='anubis'){
+   if(e.map==='anubis'||e.map==='mirage'){
     full+=' '+[e.plan,...(e.roles||[]),...(e.legend||[])].join(' ').toLowerCase();
-    for(const [,,name,aliases] of spotsAU){
+    for(const [,,name,aliases] of (e.map==='anubis'?spotsAU:spotsMirage)){
      if(!aliases)continue;
      const names=[name,...aliases].map(s=>s.toLowerCase());
      if(names.some(s=>full.includes(s)))full+=' '+names.join(' ');
@@ -371,7 +379,7 @@ loadCards();
 
 function labels(map){
  const spots={
-  mirage:[[103,62,'Апсы'],[105,174,'Кухня'],[148,107,'Шорт'],[142,198,'Окно'],[240,173,'Мид'],[203,221,'Коннектор'],[286,245,'Рампа'],[298,330,'Палас'],[168,318,'Билет']],
+  mirage:spotsMirage,
   dust2:[[74,141,'Тоннель'],[171,127,'Мид'],[248,124,'Шорт'],[307,169,'Длина'],[191,74,'КТ']],
   inferno:[[187,118,'Гробы'],[247,76,'КТ'],[143,183,'Банан'],[220,243,'Мид'],[271,294,'Шорт'],[278,352,'Ковры'],[368,340,'Яма']],
   ancient:[[92,185,'Мейн'],[126,166,'Пончик'],[189,211,'Мид'],[201,139,'Красная'],[257,149,'Пещера'],[351,214,'Рампа']],
