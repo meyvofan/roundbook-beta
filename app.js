@@ -90,7 +90,17 @@ const spotsInferno=[
  [300,313,'Шорт'],[301,347,'Палас',['Паласа','Ковры','Ковров']],
  [370,343,'Большие',['Больших','Большими','Яма','Яму','Ямы','Яме']]
 ];
-const mapSpots={anubis:spotsAU,mirage:spotsMirage,ancient:spotsAncient,inferno:spotsInferno};
+const spotsDust2=[
+ [153,367,'Т-спавн'],[215,94,'КТ-спавн'],
+ [29,29,'Головы'],[108,46,'Окно'],[24,146,'Тоннель'],
+ [46,202,'Темное',['Тёмное','Тёмка','Тёмке','Тёмки','Тёмку','Темка']],
+ [130,149,'Нишка'],[70,268,'Пески'],[95,333,'Титаник'],
+ [163,209,'Мид'],[206,176,'Бокс'],[216,244,'Пальма'],[208,311,'Суицид'],
+ [297,248,'Банка'],[300,302,'Такси'],[345,257,'Яма'],
+ [270,137,'Шорт'],[322,141,'Длина'],[384,112,'Кар'],
+ [262,39,'Гендальф'],[326,29,'Гусь']
+];
+const mapSpots={anubis:spotsAU,mirage:spotsMirage,ancient:spotsAncient,inferno:spotsInferno,dust2:spotsDust2};
 const highlights=['anubis/calls/T/B','mirage/calls/T/A','inferno/calls/T/A',
  'dust2/calls/T/A','nuke/calls/T/A','ancient/calls/T/A','cache/calls/T/A'];
 // Концы линии и маркеры используют одни координаты. Последний штрих доходит до центра крестика.
@@ -308,6 +318,7 @@ function browse(saved){
   const q=input.value.toLowerCase().trim().split(/\s+/);
   const hits=entries.filter(e=>{
    let full=[maps[e.map].name,e.map,e.title,e.site,e.tag,tabs[e.tab],e.team,e.team==='T'?'атака':'защита',e.voice,e.src?.label,e.src?.event,e.aim,...e.steps].join(' ').toLowerCase();
+   if(e.map==='dust2'&&e.site==='A'&&/машин|\bcar\b|кар[ау]?(?:\s|[.,]|$)/.test(full))full+=' кар car машина машины';
    if(mapSpots[e.map]){
     full+=' '+[e.plan,...(e.roles||[]),...(e.legend||[])].join(' ').toLowerCase();
     for(const [,,name,aliases] of mapSpots[e.map]){
@@ -400,7 +411,6 @@ loadCards();
 function labels(map){
  const spots={
   ...mapSpots,
-  dust2:[[74,141,'Тоннель'],[171,127,'Мид'],[248,124,'Шорт'],[307,169,'Длина'],[191,74,'КТ']],
   cache:[[125,159,'Зиг'],[221,107,'Мейн'],[161,189,'Хайвей'],[238,226,'Мид'],[145,274,'Вент'],[233,325,'B-мейн']],
   nuke:[[153,248,'Лобби'],[223,103,'Рампа'],[191,178,'Радио'],[178,277,'Улица'],[263,245,'Мейн']],
   lower:[[224,124,'Рампа'],[269,189,'Двери'],[178,243,'Вент']]
