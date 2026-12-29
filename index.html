@@ -3,14 +3,45 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roundbook • Тактики CS2</title>
 <meta name="description" content="Коллы на раунд, схемы гранат, фишки и позиции для семи карт Counter-Strike 2.">
-<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=admin1">
-<script defer src="maps.js"></script><script defer src="anubis.js?v=time1"></script><script defer src="navigation-data.js?v=2000955"></script><script defer src="navigation.js?v=time1"></script><script defer src="timing.js?v=1"></script><script defer src="plays.js?v=1"></script><script defer src="tactics.js?v=rounds2"></script><script defer src="editor.js?v=admin1"></script><script defer src="admin.js?v=admin1"></script><script defer src="app.js?v=admin1"></script><script defer src="rounds.js?v=admin1"></script></head>
+<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=home4">
+<script defer src="maps.js"></script><script defer src="anubis.js?v=time1"></script><script defer src="navigation-data.js?v=2000955"></script><script defer src="navigation.js?v=time1"></script><script defer src="timing.js?v=1"></script><script defer src="plays.js?v=1"></script><script defer src="tactics.js?v=rounds2"></script><script defer src="editor.js?v=admin1"></script><script defer src="admin.js?v=admin1"></script><script defer src="app.js?v=home4"></script><script defer src="rounds.js?v=admin1"></script></head>
 <body>
 <header><div class="wrap top">
-<a href="#anubis/calls/T/B" class="brand"><img src="mark.svg" alt="">Roundbook</a>
+<a href="#" aria-label="Roundbook — на главную" class="brand"><img src="mark.svg" alt="">Roundbook</a>
 <nav aria-label="Материалы" id="nav"></nav>
 <div class="tools" id="tools"></div></div></header>
-<main class="wrap"><div id="mode" hidden><strong>Администратор</strong><span>Общая база · публикации видны всем</span></div><div id="maps" aria-label="Выбор карты"></div>
+<main class="wrap"><div id="mode" hidden><strong>Администратор</strong><span>Общая база · публикации видны всем</span></div>
+<section id="home" hidden>
+ <div class="masthead">
+  <svg class="mastArt" aria-hidden="true" viewBox="0 0 1440 240" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor">
+   <g opacity=".22">
+    <circle cx="210" cy="116" r="58"/><circle cx="210" cy="116" r="99"/>
+    <circle cx="210" cy="116" r="144"/><circle cx="1240" cy="114" r="84"/>
+    <circle cx="1240" cy="114" r="132"/>
+    <path d="M12 116H395M210 0V240M1110 114H1440M1240 0V240"/>
+   </g>
+   <g stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path class="mastRoute" stroke-dasharray="5 9" d="M42 192Q115 52 210 116T377 64M1400 51L1303 51L1240 114H1158L1107 165"/>
+    <path d="M362 65l16-4-2 16m745 86-16 4 3-16M202 108l16 16m0-16-16 16"/>
+    <circle cx="1240" cy="114" r="9"/><circle cx="1240" cy="114" r="2" fill="currentColor"/>
+   </g>
+  </svg>
+  <div class="mastLogo"><img src="mark.svg" alt=""><strong>Roundbook</strong></div>
+  <p>Твой универсальный тактический помощник</p>
+ </div>
+ <div class="feature" aria-label="Подборка тактик">
+  <div id="scenes" aria-hidden="true"></div>
+  <div id="featured" aria-live="off"></div>
+  <div class="switcher"><span id="pages"></span>
+   <button id="rotation" data-action="rotateCalls" aria-label="Остановить автосмену"></button>
+   <button data-action="previousCall" aria-label="Предыдущая тактика">‹</button>
+   <button data-action="nextCall" aria-label="Следующая тактика">›</button>
+  </div>
+ </div>
+ <div class="mapHeading"><h2>Выбери карту</h2><div id="category" role="group" aria-label="Раздел карты"></div></div>
+ <div id="mapCards"></div>
+</section>
+<div id="maps" aria-label="Выбор карты"></div>
 <div class="desk"><aside id="side"></aside><section id="board" aria-label="Тактическая схема"></section>
 <article id="detail"></article></div>
 <footer><span>Roundbook &nbsp; / &nbsp; Справочник по CS2</span><button id="adminLink" data-action="admin" hidden>Администратор</button><button data-action="help">Словарь игрока</button><span>Minimaps by <a href="https://setpos.gg" target="_blank" rel="noopener">setpos.gg</a></span></footer>

@@ -1,6 +1,7 @@
 const $=s=>document.querySelector(s);
 let labelsOn=true;
 const paths={
+ arrow:'M4 12h16m-7-7 7 7-7 7',
  edit:'M4 16 16 4l4 4L8 20l-5 1zM14 6l4 4',
  label:'M3 5h18v14H3zM7 9h10M7 14h5',
  calls:'M4 19 18 5m-8 0h8v8M4 5l4 4m-4 0 4-4m8 11 4 4m-4 0 4-4',
@@ -62,17 +63,117 @@ function go(item){
 function itemHTML(e,meta=false){
  return `<button class="item ${!meta&&e===current?'active':''}" data-id="${e.id}" ${!meta?'aria-pressed="'+(e===current)+'"':''}><span class="site ${e.site}">${e.site}</span><span><b>${esc(e.title)}</b><small>${e.custom?"Моё · ":""}${meta?[maps[e.map].name,e.team,tabs[e.tab]].join(' · '):esc(e.tag)}</small></span></button>`
 }
+const highlights=['anubis/calls/T/B','mirage/calls/T/A','inferno/calls/T/A',
+ 'dust2/calls/T/A','nuke/calls/T/A','ancient/calls/T/A','cache/calls/T/A'];
+// Концы линии и маркеры используют одни координаты. Последний штрих доходит до центра крестика.
+function sketchRoute(x,y,curve,endX,endY,dashes=20){
+ return `<circle cx="${x}" cy="${y}" r="10"/>
+  <path pathLength="${dashes*20}" stroke-dasharray="9 11" stroke-dashoffset="-11" d="M${x} ${y} ${curve} ${endX} ${endY}"/>
+  <path transform="translate(${endX} ${endY})" d="M-11-11L11 11M-11 11L11-11"/>`;
+}
+const sketches={
+ anubis:sketchRoute(52,208,'Q205 -46',370,146,21),
+ mirage:sketchRoute(48,156,'Q154 40',334,100,15)+sketchRoute(134,224,'Q275 216',334,100,12),
+ inferno:sketchRoute(52,194,'H165Q187 194 187 172V125Q187 102 210 102L',365,102),
+ dust2:sketchRoute(51,187,'C165 -106 230 356',388,63,23),
+ nuke:sketchRoute(70,213,'L180 159V81L',350,50,18)+sketchRoute(193,222,'L290 177L',350,50,12),
+ ancient:sketchRoute(42,172,'C148 200 299 174 251 93C197 3 121 154 256 153Q334 154',395,85,29),
+ cache:sketchRoute(51,76,'L156 76L270 182L',376,182,18)+sketchRoute(51,182,'L156 182L270 76L',376,76,18)
+};
+let featuredIndex=0,homeCategory='calls',slideTimer;
+let rotating=!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+function scheduleCall(){
+ clearTimeout(slideTimer);
+ if(rotating&&!location.hash&&!document.hidden)slideTimer=setTimeout(()=>{
+  if(dialog.open||document.activeElement===$('#featured a'))return scheduleCall();
+  changeCall(1);
+ },5000);
+}
+function changeCall(delta){
+ featuredIndex=(featuredIndex+delta+highlights.length)%highlights.length;
+ showCall();
+}
+function rotationControl(){
+ const button=$('#rotation');
+ button.innerHTML=icon(rotating?'pause':'play');
+ button.title=rotating?'Остановить автосмену':'Включить автосмену';
+ button.setAttribute('aria-label',button.title);
+ $('#featured').setAttribute('aria-live',rotating?'off':'polite');
+ scheduleCall();
+}
+document.addEventListener('visibilitychange',scheduleCall);
+function showCall(){
+ const item=entries.find(e=>e.id===highlights[featuredIndex])||current;
+ const scenes=$('#scenes');
+ if(!scenes.innerHTML)scenes.innerHTML=highlights.map((id,i)=>
+  `<img class="scene" src="${id.split('/')[0]}-hero.jpg" alt="" fetchpriority="${i===featuredIndex?'high':'low'}">`).join('');
+ scenes.querySelectorAll('.scene').forEach((image,i)=>image.classList.toggle('shown',i===featuredIndex));
+ $('#featured').innerHTML=`
+  <svg class="sketch" aria-hidden="true" viewBox="0 0 460 260" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+   ${sketches[item.map]}
+  </svg>
+  <div class="intro">
+   <div class="eyebrow">${icon('calls')} Тактика раунда</div>
+   <h1>${esc(item.title)}</h1>
+   <p>${maps[item.map].name} <span>·</span> ${item.team==='T'?'Атака':'Защита'} <span>·</span> ${esc(item.tag)}</p>
+   <a href="#${item.id}">Открыть тактику ${icon('arrow')}</a>
+  </div>`;
+ rotationControl();
+ $('#pages').textContent='0'+(featuredIndex+1)+' / 0'+highlights.length;
+}
+function showMaps(tab){
+ homeCategory=tab;
+ $('#category').querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',button.dataset.category===tab));
+ $('#mapCards').innerHTML=Object.entries(maps).map(([key,m])=>{
+  const cards=entries.filter(e=>e.map===key&&e.tab===tab);
+  const first=cards.find(e=>e.team==='T')||cards[0];
+  return `<a class="cover" href="#${first.id}">
+   <img src="${key}.jpg" alt="">${icon('arrow')}
+   <strong>${m.name}</strong><small>${tabs[tab]} · ${cards.length}</small>
+  </a>`;
+ }).join('');
+}
+function selectedNav(){
+ const nav=$('#nav'),button=nav.querySelector('.active');
+ nav.style.setProperty('--bar-x',(button?.offsetLeft||0)+'px');
+ nav.style.setProperty('--bar-width',(button?.offsetWidth||0)+'px');
+}
+const topNav=$('#nav');
+window.addEventListener('resize',selectedNav);
+document.fonts?.ready.then(selectedNav);
 function render(){
+ clearTimeout(slideTimer);
  current=entries.find(x=>x.id===location.hash.slice(1))||entries.find(e=>e.id==="anubis/calls/T/B");
+ const home=!location.hash;
+ document.body.classList.toggle('landing',home);
+ $('#home').hidden=!home;
  const {map,tab,team,id,tag,title,voice,steps,heading,plan,s}=current;
  document.title=title+' • '+maps[map].name+' — Roundbook';
  visible=entries.filter(x=>x.map===map&&x.tab===tab&&x.team===team);
- $('#nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<button data-tab="${k}" aria-pressed="${tab===k}" class="${tab===k?'active':''}">${icon(k)}${v}</button>`).join('');
+ if(!topNav.innerHTML)topNav.innerHTML=Object.entries(tabs).map(([k,v])=>`<button data-tab="${k}">${icon(k)}${v}</button>`).join('');
+ for(const button of topNav.querySelectorAll('button')){
+  const active=!home&&button.dataset.tab===tab;
+  button.classList.toggle('active',active);
+  button.setAttribute('aria-pressed',active);
+ }
+ selectedNav();
  $('#tools').innerHTML='<button data-action="search" aria-label="Поиск" class="find">'+icon('search')+'<span>Поиск</span><kbd>Ctrl K</kbd></button>'+btn('favorites','save','Избранное','box')+accountTools();
  document.body.classList.toggle('viewOnly',!canEdit());
  document.body.classList.toggle('managing',managing);
  $('#mode').hidden=!managing;
  if(managing&&!cloud)$('#mode').innerHTML='<strong>Администратор</strong><span>Личные версии скрыты</span><button class="auth" data-action="admin">Черновики · '+publisher.count()+' / Публикация и выход</button>';
+ if(home){
+  pause();
+  if($('#board').classList.contains('big'))toggleBig();
+  filterBy='';
+  document.title='Roundbook • Тактики CS2';
+  const category=$('#category');
+  if(!category.innerHTML)category.innerHTML=Object.entries(tabs).map(([k,v])=>
+   `<button data-category="${k}">${icon(k)}${v}</button>`).join('');
+  showMaps(homeCategory);
+  showCall();
+  return;
+ }
  $('#maps').innerHTML=Object.entries(maps).map(([k,v])=>`<button data-map="${k}" aria-pressed="${k===map}" class="map ${k===map?'active':''}"><img src="${k}.jpg" alt="">${v.name}${k===map?'<i>'+icon('check')+'</i>':''}</button>`).join('');
  $('#side').innerHTML=`<h2>${tab==='calls'?'Коллы на раунд':tabs[tab]}</h2><div class="teams">${['T','CT'].map(t=>`<button data-team="${t}" class="${t===team?'active':''}" aria-pressed="${t===team}">${icon(t)}${t==='T'?'Атака':'Защита'}</button>`).join('')}</div>
  ${filtersHTML()}<div class="list">${visible.map(e=>itemHTML(e)).join('')}</div>${canEdit()?'<button class="new" aria-label="Добавить" title="Добавить" data-action="create">'+icon("plus")+' Добавить</button>':''}<button class="shuffle" data-action="shuffle" aria-label="Случайный материал">${icon('shuffle')}<span>${tab==='calls'?'Случайный колл':'Другой вариант'}</span></button>`;
@@ -204,13 +305,19 @@ function toggleBig(){
 document.addEventListener('click',ev=>{
  const el=ev.target.closest('button');
  if(!el)return;
- const {map,tab,team,id,action}=el.dataset;
+ const {map,tab,team,id,action,category}=el.dataset;
+ if(category)return showMaps(category);
  if(id){const target=entries.find(e=>e.id===id);if(target){if(current.team!==target.team||current.tab!==target.tab||current.map!==target.map)filterBy="";go(target);if(innerWidth<1001)document.getElementById("side").scrollIntoView()}return}
  if(map||team||tab){filterBy="";
   const pool=entries.filter(e=>e.map===(map||current.map)&&e.tab===(tab||current.tab)&&e.team===(team||current.team));
   return go(pool.find(e=>!map&&e.site===current.site)||pool[0]);
  }
  switch(action){
+ case 'previousCall':case 'nextCall':
+  return changeCall(action==='nextCall'?1:-1);
+ case 'rotateCalls':
+  rotating=!rotating;
+  return rotationControl();
  case 'admin':return publisher.login();
  case 'scope':return changeScope();
  case 'retry':return loadCards();
@@ -254,7 +361,11 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!dialog.open&&$('#board').classList.contains('big'))toggleBig();
  if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(!dialog.open)browse(false)}
 });
-window.addEventListener('hashchange',render);
+window.addEventListener('hashchange',()=>{
+ const fromHome=!$('#home').hidden;
+ render();
+ if(fromHome||!location.hash)window.scrollTo(0,0);
+});
 render();
 loadCards();
 

@@ -3,13 +3,35 @@ const src=['maps.js','anubis.js','navigation-data.js','navigation.js','timing.js
 function app(){
  const nodes={},store=new Map();
  function find(k){if(k.startsWith('meta'))return null;return nodes[k]??={innerHTML:'',classList:{toggle(){},contains(){return false}},style:{setProperty(){}},querySelector(){return null},querySelectorAll(){return []},showModal(){this.open=true},close(){this.open=false},setAttribute(){}}}
- const context={window:{addEventListener(){}},document:{body:find('body'),querySelector:find,querySelectorAll:()=>[],addEventListener(){}},location:{href:'https://example.test/roundbook-beta/',protocol:'https:',hash:''},localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},crypto,URL,CompressionStream,DecompressionStream,Blob,Response,btoa,atob,TextEncoder,TextDecoder,console,structuredClone,cancelAnimationFrame(){},clearTimeout(){},setTimeout(){}};
- vm.runInNewContext(src+`;this.result={myRounds,shareCard,receiveCard,cloneCard,persist,render,loadCards,current,all:()=>entries,mine:()=>changes}`,context);
+ const context={window:{addEventListener(){}},document:{body:find('body'),querySelector:find,querySelectorAll:()=>[],addEventListener(){}},location:{href:'https://example.test/roundbook-beta/',protocol:'https:',hash:''},localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},crypto,URL,CompressionStream,DecompressionStream,Blob,Response,btoa,atob,TextEncoder,TextDecoder,console,structuredClone,cancelAnimationFrame(){},clearTimeout(){},setTimeout(fn,delay){context.timer={fn,delay}}};
+ vm.runInNewContext(src+`;this.result={showMaps,myRounds,shareCard,receiveCard,cloneCard,persist,render,loadCards,current,all:()=>entries,mine:()=>changes}`,context);
  return {...context.result,find,context,store};
 }
 (async()=>{
  const a=app(),b=app();
  assert.match(a.find('#tools').innerHTML,/Мои раунды/);
+ assert.equal(a.find('#home').hidden,false);
+ assert.match(a.find('#featured').innerHTML,/#anubis\/calls\/T\/B/);
+ const slides=new Set(),sketches=new Set();
+ for(let i=0;i<7;i++){
+  const html=a.find('#featured').innerHTML;
+  const id=html.match(/href="#([^"]+)"/)[1];
+  assert.ok(a.all().some(e=>e.id===id),id);
+  slides.add(id.split('/')[0]);
+  sketches.add(html.split('</svg>')[0]);
+  assert.equal(a.context.timer.delay,5000);
+  a.context.timer.fn();
+ }
+ assert.equal(slides.size,7);
+ assert.equal(sketches.size,7);
+ assert.match(a.find('#featured').innerHTML,/#anubis\/calls\/T\/B/);
+ for(const tab of ['calls','nades','positions','tips']){
+  assert.ok(a.find('#category').innerHTML.includes('data-category="'+tab+'"'));
+  a.showMaps(tab);
+  const links=[...a.find('#mapCards').innerHTML.matchAll(/href="#([^"]+)"/g)];
+  assert.equal(links.length,7);
+  for(const [,id] of links)assert.ok(a.all().some(e=>e.id===id&&e.tab===tab),id);
+ }
  a.myRounds();
  const x=a.cloneCard(a.current);
  x.title='Выход B, наш вариант';
@@ -29,6 +51,7 @@ function app(){
  for(const item of a.all()){
   a.context.location.hash='#'+item.id;
   a.render();
+  assert.equal(a.find('#home').hidden,true);
   const board=a.find('#board').innerHTML;
   assert.doesNotMatch(board,/fill="undefined"|background:undefined/,item.id);
   if(!item.marks)continue;
