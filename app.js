@@ -50,6 +50,7 @@ defaults.sort((a,b)=>Number(!!a.fast)-Number(!!b.fast));
 addAncient(defaults);
 addAnubis(e=>defaults.push(e));
 prepareAnubis(defaults);
+addLineups(defaults);
 let entries=defaults.slice();
 const green='#c2fb55',blue='#53d9ff',dialog=$('#dialog');
 let playback;

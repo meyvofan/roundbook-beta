@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const context={document:{querySelector(){return null},addEventListener(){}},URL};
-const src=['maps.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','plays.js','tactics.js','editor.js','admin.js','app.js'].map(file=>fs.readFileSync(file,'utf8').split('const green=')[0]).join('\n');
+const src=['maps.js','lineups.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','plays.js','tactics.js','editor.js','admin.js','app.js'].map(file=>fs.readFileSync(file,'utf8').split('const green=')[0]).join('\n');
 vm.runInNewContext(src+';this.result={maps,entries,cleanItem,lanesAU,compileTracks}',context);
 const {entries,maps,lanesAU,cleanItem}=context.result;
 assert.equal(new Set(entries.map(e=>e.id)).size,entries.length);
@@ -94,4 +94,22 @@ test('Ancient — обе стороны, источники и позиции д
   assert(e.date&&e.aim&&Number(e.flight)>0&&!e.technique.includes('undefined'));
  }
  for(const e of entries.filter(e=>e.map==='ancient'&&e.tab==='calls'))assert(e.links?.length);
+});
+
+test('Новые раскидки четырёх карт — стороны, источники и команды тренировки',()=>{
+ const urls=new Set();
+ for(const [map,t,ct] of [['mirage',84,33],['dust2',64,25],['inferno',52,30],['anubis',52,4]]){
+  const pool=entries.filter(e=>e.map===map&&e.tab==='nades'&&e.origin);
+  for(const [team,min] of [['T',t],['CT',ct]])assert(pool.filter(e=>!e.ref&&e.team===team).length>=min);
+  for(const e of pool){
+   assert(!urls.has(e.url),e.url);
+   urls.add(e.url);
+   assert(e.url.startsWith('https://csnades.gg/'+map+'/'));
+   assert(e.aim&&e.date&&Number(e.flight)>0&&!e.technique.includes('undefined'));
+   assert(['T','CT'].includes(e.team)&&['A','B','M'].includes(e.site));
+   if(e.cmd)assert.match(e.cmd,/^setpos [-0-9. ]+;setang [-0-9. ]+$/);
+   else assert(e.steps.some(s=>s.includes('Старт и цель примерные')));
+  }
+  for(const e of entries.filter(e=>e.map===map&&e.tab==='calls'))assert(e.links?.length,e.id);
+ }
 });
