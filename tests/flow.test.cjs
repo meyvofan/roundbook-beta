@@ -54,6 +54,11 @@ function app(){
   assert.equal(a.find('#home').hidden,true);
   const board=a.find('#board').innerHTML;
   assert.doesNotMatch(board,/fill="undefined"|background:undefined/,item.id);
+  if(item.id==='inferno/calls/T/B'){
+   for(const name of ['Т-спавн','КТ-спавн','Гробы','Церковь','Тройка','Банан','Старт','Мид','Арка','Лонг','Библиотека','Кухня','Секонд','Бойлер','Шорт','Палас','Большие','Единица','Цемент'])
+    assert.ok(board.includes('>'+name+'</text>'),name);
+   assert.doesNotMatch(board,/>(Яма|КТ|Ковры)<\/text>/);
+  }
   if(item.id==='ancient/calls/T/B'){
    for(const name of ['КТ-спавн','Т-спавн','Темпл','Фаер','Штаны','Пончик','Мид','Старт','Девятка','Редрум','Темное','Светлое','Кейв','Рампа'])
     assert.ok(board.includes('>'+name+'</text>'),name);
