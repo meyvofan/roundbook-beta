@@ -1,5 +1,5 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
-const src=['maps.js','anubis.js','navigation-data.js','navigation.js','timing.js','plays.js','tactics.js','editor.js','admin.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
+const src=['maps.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','plays.js','tactics.js','editor.js','admin.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
 function app(){
  const nodes={},store=new Map();
  function find(k){if(k.startsWith('meta'))return null;return nodes[k]??={innerHTML:'',classList:{toggle(){},contains(){return false}},style:{setProperty(){}},querySelector(){return null},querySelectorAll(){return []},showModal(){this.open=true},close(){this.open=false},setAttribute(){}}}

@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const context={document:{querySelector(){return null},addEventListener(){}},URL};
-const src=['maps.js','anubis.js','navigation-data.js','navigation.js','timing.js','plays.js','tactics.js','editor.js','admin.js','app.js'].map(file=>fs.readFileSync(file,'utf8').split('const green=')[0]).join('\n');
+const src=['maps.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','plays.js','tactics.js','editor.js','admin.js','app.js'].map(file=>fs.readFileSync(file,'utf8').split('const green=')[0]).join('\n');
 vm.runInNewContext(src+';this.result={maps,entries,cleanItem,lanesAU,compileTracks}',context);
 const {entries,maps,lanesAU,cleanItem}=context.result;
 assert.equal(new Set(entries.map(e=>e.id)).size,entries.length);
@@ -9,7 +9,7 @@ for(const e of entries){
  assert(e.zone||e.marks||e.routes);
  if(e.ref)assert(e.url.startsWith('https://csnades.gg/anubis/')&&e.origin&&/^setpos [-0-9. ]+;setang [-0-9. ]+$/.test(e.cmd));
  if(e.routes&&e.counts){assert.equal(e.routes.length,e.counts.length);assert.equal(e.counts.reduce((p,n)=>p+n,0),e.id==='anubis/calls/CT/retake'?3:5)}
- if(e.links)for(let k of e.links)assert(entries.some(n=>n.ref===k&&n.team===e.team));
+ if(e.links)for(let k of e.links)assert(entries.some(n=>(n.ref||n.id)===k&&n.tab==="nades"&&n.map===e.map&&n.team===e.team));
  const c=cleanItem({...e,counts:e.counts||(e.routes?.length===1?[5]:[3,2])});
  assert.equal(c.id,e.id);
 }
@@ -75,4 +75,23 @@ test('Anubis · все коллы имеют броски и синхронны�
    assert(node.leave>=event.land+p[3]-.001,e.id);
   }));
  }
+});
+
+test('Ancient — обе стороны, источники и позиции для тренировки',()=>{
+ const cards=entries.filter(e=>e.map==='ancient'&&e.tab==='nades'&&e.origin);
+ assert.equal(new Set(cards.map(e=>e.url)).size,cards.length);
+ for(const [team,min] of [['T',44],['CT',48]]){
+  const pool=cards.filter(e=>e.team===team);
+  assert(pool.length>=min);
+  for(const tag of ['Дым','Флеш','Огонь','HE'])assert(pool.some(e=>e.tag===tag));
+ }
+ for(const e of cards){
+  assert.match(e.url,/^https:\/\/csnades\.gg\/ancient\//);
+  assert.match(e.cmd,/^setpos [-0-9. ]+;setang [-0-9. ]+$/);
+  const [,x,y]=e.cmd.split(' ');
+  assert.equal(e.origin[0],Math.round((Number(x)+2953)/12.8));
+  assert.equal(e.origin[1],Math.round((2164-y)/12.8));
+  assert(e.date&&e.aim&&Number(e.flight)>0&&!e.technique.includes('undefined'));
+ }
+ for(const e of entries.filter(e=>e.map==='ancient'&&e.tab==='calls'))assert(e.links?.length);
 });

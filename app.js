@@ -47,6 +47,7 @@ for(const [map,m] of Object.entries(maps)){
  }
 }
 defaults.sort((a,b)=>Number(!!a.fast)-Number(!!b.fast));
+addAncient(defaults);
 addAnubis(e=>defaults.push(e));
 prepareAnubis(defaults);
 let entries=defaults.slice();
