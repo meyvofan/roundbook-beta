@@ -54,6 +54,11 @@ function app(){
   assert.equal(a.find('#home').hidden,true);
   const board=a.find('#board').innerHTML;
   assert.doesNotMatch(board,/fill="undefined"|background:undefined/,item.id);
+  if(item.id==='ancient/calls/T/B'){
+   for(const name of ['КТ-спавн','Т-спавн','Темпл','Фаер','Штаны','Пончик','Мид','Старт','Девятка','Редрум','Темное','Светлое','Кейв','Рампа'])
+    assert.ok(board.includes('>'+name+'</text>'),name);
+   assert.doesNotMatch(board,/>(Мейн|Красная|Пещера)<\/text>/);
+  }
   if(item.id==='mirage/calls/T/B'){
    for(const name of ['КТ-спавн','Т-спавн','Дом Б','Форест','Джангл','Андер','Пит','Тикет'])assert.ok(board.includes('>'+name+'</text>'),name);
    assert.doesNotMatch(board,/>(Апсы|Рампа|Билет)<\/text>/);

@@ -71,6 +71,17 @@ const spotsMirage=[
  [286,245,'Пит',['Пита','Рампа','Рампы','Рампу','Рампой']],
  [272,301,'Палас'],[168,328,'Тикет',['Билет']]
 ];
+const spotsAncient=[
+ [202,51,'КТ-спавн'],[195,348,'Т-спавн'],
+ [137,61,'Темпл',['Темпла','Темплу','Храм','Храма','Храму']],
+ [87,89,'Фаер'],[54,186,'Штаны',['Штанов','Штанами','Мейн','Мейна','Мейном']],
+ [126,166,'Пончик'],[189,211,'Мид'],[154,249,'Старт'],[249,250,'Девятка'],
+ [191,118,'Редрум',['Красная','Красную','Красное']],
+ [268,127,'Темное',['Тёмное']],[351,124,'Светлое'],
+ [246,186,'Кейв',['Кейва','Кейве','Кейву','Пещера','Пещеру','Пещере','Пещеры']],
+ [351,214,'Рампа']
+];
+const mapSpots={anubis:spotsAU,mirage:spotsMirage,ancient:spotsAncient};
 const highlights=['anubis/calls/T/B','mirage/calls/T/A','inferno/calls/T/A',
  'dust2/calls/T/A','nuke/calls/T/A','ancient/calls/T/A','cache/calls/T/A'];
 // Концы линии и маркеры используют одни координаты. Последний штрих доходит до центра крестика.
@@ -288,9 +299,9 @@ function browse(saved){
   const q=input.value.toLowerCase().trim().split(/\s+/);
   const hits=entries.filter(e=>{
    let full=[maps[e.map].name,e.map,e.title,e.site,e.tag,tabs[e.tab],e.team,e.team==='T'?'атака':'защита',e.voice,e.src?.label,e.src?.event,e.aim,...e.steps].join(' ').toLowerCase();
-   if(e.map==='anubis'||e.map==='mirage'){
+   if(mapSpots[e.map]){
     full+=' '+[e.plan,...(e.roles||[]),...(e.legend||[])].join(' ').toLowerCase();
-    for(const [,,name,aliases] of (e.map==='anubis'?spotsAU:spotsMirage)){
+    for(const [,,name,aliases] of mapSpots[e.map]){
      if(!aliases)continue;
      const names=[name,...aliases].map(s=>s.toLowerCase());
      if(names.some(s=>full.includes(s)))full+=' '+names.join(' ');
@@ -379,11 +390,9 @@ loadCards();
 
 function labels(map){
  const spots={
-  mirage:spotsMirage,
+  ...mapSpots,
   dust2:[[74,141,'Тоннель'],[171,127,'Мид'],[248,124,'Шорт'],[307,169,'Длина'],[191,74,'КТ']],
   inferno:[[187,118,'Гробы'],[247,76,'КТ'],[143,183,'Банан'],[220,243,'Мид'],[271,294,'Шорт'],[278,352,'Ковры'],[368,340,'Яма']],
-  ancient:[[92,185,'Мейн'],[126,166,'Пончик'],[189,211,'Мид'],[201,139,'Красная'],[257,149,'Пещера'],[351,214,'Рампа']],
-  anubis:spotsAU,
   cache:[[125,159,'Зиг'],[221,107,'Мейн'],[161,189,'Хайвей'],[238,226,'Мид'],[145,274,'Вент'],[233,325,'B-мейн']],
   nuke:[[153,248,'Лобби'],[223,103,'Рампа'],[191,178,'Радио'],[178,277,'Улица'],[263,245,'Мейн']],
   lower:[[224,124,'Рампа'],[269,189,'Двери'],[178,243,'Вент']]
