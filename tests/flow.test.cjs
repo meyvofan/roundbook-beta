@@ -1,5 +1,5 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
-const src=['maps.js','lineups.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','setplays.js','plays.js','tactics.js','editor.js','admin.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
+const src=['maps.js','lineups.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','setplays.js','plays.js','tactics.js','editor.js','admin.js','books.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
 function app(){
  const nodes={},store=new Map();
  function find(k){if(k.startsWith('meta'))return null;return nodes[k]??={innerHTML:'',classList:{toggle(){},contains(){return false}},style:{setProperty(){}},querySelector(){return null},querySelectorAll(){return []},showModal(){this.open=true},close(){this.open=false},setAttribute(){}}}
@@ -9,7 +9,7 @@ function app(){
 }
 (async()=>{
  const a=app(),b=app();
- assert.match(a.find('#tools').innerHTML,/Мои раунды/);
+ assert.match(a.find('#tools').innerHTML,/Моя библиотека/);
  assert.equal(a.find('#home').hidden,false);
  assert.match(a.find('#featured').innerHTML,/#anubis\/calls\/T\/B/);
  const slides=new Set(),sketches=new Set();
@@ -36,7 +36,7 @@ function app(){
  const x=a.cloneCard(a.current);
  x.title='Выход B, наш вариант';
  await a.persist([x]);a.myRounds();
- assert.ok(a.find('#dialog').innerHTML.includes(x.title));
+ assert.ok(a.find('#personalRows').innerHTML.includes(x.title));
  await a.shareCard(a.all().find(e=>e.id===x.id));
  const url=a.find('#outgoing').value;
  assert.match(url,/^https:\/\/example.test\/roundbook-beta\/#rb1\./);
@@ -47,7 +47,7 @@ function app(){
  assert.equal(b.mine()[0].title,x.title);
  assert.notEqual(b.mine()[0].id,x.id);
  await b.loadCards();b.myRounds();
- assert.ok(b.find('#dialog').innerHTML.includes(x.title));
+ assert.ok(b.find('#personalRows').innerHTML.includes(x.title));
  for(const item of a.all()){
   a.context.location.hash='#'+item.id;
   a.render();
@@ -110,6 +110,104 @@ function app(){
 }
 
 const test=require('node:test');
+test('Стратбук · порядок, общая граната, обмен, восстановление и отказ от битых вложений',async()=>{
+ const a=app(),b=app(),ctx=a.context;
+ const call=a.all().find(x=>x.tab==='calls'&&x.links?.length&&x.tracks);
+ const grenade=a.all().find(x=>(x.ref||x.id)===call.links[0]);
+ const two={...call,id:call.id+'-other',title:'Второй раунд'};
+ const {ids,items}=ctx.collectCards([call,grenade,two],false);
+ const book={id:crypto.randomUUID(),title:'Команда',note:'Порядок важен',ids};
+ await ctx.saveBook(book,items);
+ await a.loadCards();
+ const pack=ctx.makeBook(book);
+ assert.equal(pack.items.length,2+call.links.length);
+ const code=await ctx.encodePacket(pack,'rbk1.');
+ await b.receiveCard(code);
+ assert.equal(b.mine().length,0);
+ assert.match(b.find('#dialog').innerHTML,/Команда/);
+ await b.find('#importBook').onclick({preventDefault(){}});
+ await b.loadCards();
+ const imported=JSON.parse(b.store.get('roundbook-personal-2')).books[0];
+ assert.notEqual(imported.id,book.id);
+ assert.equal(imported.note,book.note);
+ const [first,nade,last]=b.context.bookCards(imported);
+ assert.equal(first.links[0],nade.id);
+ assert.equal(last.links[0],nade.id);
+ assert.equal(last.title,two.title);
+ assert.equal(JSON.stringify(first.tracks),JSON.stringify(call.tracks));
+ assert.equal(JSON.stringify(first.roles),JSON.stringify(call.roles||[]));
+ assert.ok(imported.ids.every(k=>!ids.includes(k)));
+ await assert.rejects(b.persist(b.mine().filter(x=>x.id!==nade.id)),/недоступные/);
+ assert.throws(()=>ctx.readBook({...pack,items:pack.items.filter(x=>x.tab!=='nades')}));
+ assert.throws(()=>ctx.readBook({...pack,ids:[pack.ids[1]]}));
+ assert.throws(()=>ctx.readBook({...pack,items:[...pack.items,pack.items[0]]}));
+ const restored=app();
+ restored.context.library();
+ const json=JSON.stringify({format:'roundbook-2',items:a.mine(),books:[book]});
+ await restored.find('#restore').onchange({target:{files:[{size:json.length,text:async()=>json}]}});
+ await restored.find('#merge').onclick();
+ assert.deepEqual(JSON.parse(restored.store.get('roundbook-personal-2')).books[0].ids,Array.from(ids));
+});
+test('Личные версии · при нехватке места доступен экспорт, исходник сохранён',async()=>{
+ const a=app(),key='roundbook-personal-2',storage=a.context.localStorage;
+ const raw=JSON.stringify({revision:1,items:[a.context.cleanItem(a.current)]});
+ a.store.set(key,raw);
+ const write=storage.setItem;
+ storage.setItem=()=>{throw Error('quota')};
+ await a.loadCards();
+ assert.equal(a.store.get(key),raw);
+ assert.equal(a.context.canEdit(),true);
+ assert.equal(a.mine()[0].sourceId,a.current.id);
+ await assert.rejects(a.persist(a.mine()),/quota/);
+ storage.setItem=write;
+ await a.persist(a.mine());
+ assert.equal(a.store.get(key+'-before-split'),raw);
+ assert.equal(JSON.parse(a.store.get(key)).revision,2);
+});
+test('Личные версии · перенос всех типов, связи, повторная загрузка и резервная копия',async()=>{
+ const a=app(),originals=a.all().slice(),key='roundbook-personal-2';
+ const legacy=originals.map(e=>a.context.cleanItem({...e,counts:e.counts||(e.routes?.length===1?[5]:[3,2])}));
+ const raw=JSON.stringify({revision:7,items:legacy});
+ a.store.set(key,raw);
+ a.store.set('roundbook-saved',JSON.stringify([originals[0].id]));
+ await a.loadCards();
+ assert.equal(a.store.get(key+'-before-split'),raw);
+ const saved=a.store.get(key);
+ assert.equal(JSON.parse(saved).revision,8);
+ assert.equal(new Set(a.all().map(x=>x.id)).size,2*originals.length);
+ const copies=new Map(a.all().filter(x=>x.custom).map(x=>[x.sourceId,x]));
+ const refs=new Map(originals.filter(e=>e.tab==='nades').map(e=>[e.ref||e.id,e.id]));
+ for(const e of originals){
+  const c=copies.get(e.id);
+  assert.ok(c,e.id);
+  assert.notEqual(c.id,e.id);
+  assert.equal(c.title,e.title);
+  if(e.routes)assert.equal(JSON.stringify(c.routes),JSON.stringify(e.routes),e.id);
+  for(const [i,k] of (e.links||[]).entries())assert.equal(c.links[i],copies.get(refs.get(k)).id);
+ }
+ await a.loadCards();
+ assert.equal(a.store.get(key),saved);
+ assert.equal(a.store.get('roundbook-saved'),JSON.stringify([originals[0].id]));
+ assert.deepEqual(Array.from(a.context.separatePersonal(legacy,a.mine()),x=>x.id),Array.from(a.mine(),x=>x.id));
+});
+test('Личные версии · редактирование, удаление и восстановление JSON в другом браузере',async()=>{
+ const a=app(),b=app(),base=a.current;
+ await a.persist([{...base,title:'Моя версия'}]);
+ const copy=a.mine()[0];
+ assert.equal(copy.sourceId,base.id);
+ assert.equal(a.all().find(x=>x.id===base.id).title,base.title);
+ assert.equal(b.all().find(x=>x.id===base.id).title,base.title);
+ await a.persist([{...copy,title:'Правка'}]);
+ const json=JSON.stringify({format:'roundbook-2',items:a.mine()});
+ b.context.library();
+ await b.find('#restore').onchange({target:{files:[{size:json.length,text:async()=>json}]}});
+ await b.find('#merge').onclick();
+ await a.persist([]);
+ assert.equal(a.all().some(e=>e.id===copy.id),false);
+ assert.equal(b.all().find(e=>e.id===copy.id).title,'Правка');
+ assert.equal(b.mine()[0].sourceId,base.id);
+ assert.equal(a.all().find(e=>e.id===base.id).title,base.title);
+});
 const track=(count,y)=>({count,points:[[0,y,1,1],[36,y,.5,3],[54,y,1,0]],throws:[]});
 const flash={player:1,kind:'Флеш',at:4,flight:2,target:[120,150]};
 test('Разный темп, паузы и перемотка через бросок',()=>{

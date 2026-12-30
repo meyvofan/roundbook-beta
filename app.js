@@ -167,7 +167,7 @@ function showMaps(tab){
  homeCategory=tab;
  $('#category').querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',button.dataset.category===tab));
  $('#mapCards').innerHTML=Object.entries(maps).map(([key,m])=>{
-  const cards=entries.filter(e=>e.map===key&&e.tab===tab);
+  const cards=(ready?publicEntries:defaults).filter(e=>e.map===key&&e.tab===tab);
   const first=cards.find(e=>e.team==='T')||cards[0];
   return `<a class="cover" href="#${first.id}">
    <img src="${key}.jpg" alt="">${icon('arrow')}
@@ -191,7 +191,7 @@ function render(){
  $('#home').hidden=!home;
  const {map,tab,team,id,tag,title,voice,steps,heading,plan,s}=current;
  document.title=title+' • '+maps[map].name+' — Roundbook';
- visible=entries.filter(x=>x.map===map&&x.tab===tab&&x.team===team);
+ visible=(current.custom?personalEntries:ready?publicEntries:defaults).filter(x=>x.map===map&&x.tab===tab&&x.team===team);
  if(!topNav.innerHTML)topNav.innerHTML=Object.entries(tabs).map(([k,v])=>`<button data-tab="${k}">${icon(k)}${v}</button>`).join('');
  for(const button of topNav.querySelectorAll('button')){
   const active=!home&&button.dataset.tab===tab;
@@ -199,7 +199,7 @@ function render(){
   button.setAttribute('aria-pressed',active);
  }
  selectedNav();
- $('#tools').innerHTML='<button data-action="search" aria-label="Поиск" class="find">'+icon('search')+'<span>Поиск</span><kbd>Ctrl K</kbd></button>'+btn('favorites','save','Избранное','box')+accountTools();
+ $('#tools').innerHTML='<button data-action="search" aria-label="Поиск в общей библиотеке" title="Общая библиотека" class="find">'+icon('search')+'<span>Общая библиотека</span><kbd>Ctrl K</kbd></button>'+btn('favorites','save','Избранное','box')+accountTools();
  document.body.classList.toggle('viewOnly',!canEdit());
  document.body.classList.toggle('managing',managing);
  $('#mode').hidden=!managing;
@@ -223,7 +223,8 @@ function render(){
   const box=$(selector),el=box.querySelector('.active');if(!el)continue;box.scrollLeft=el.offsetLeft-box.offsetLeft-(box.clientWidth-el.clientWidth)/2;if(box.scrollHeight>box.clientHeight)box.scrollTop=el.offsetTop-box.offsetTop-box.clientHeight/2+el.clientHeight/2;
  }
  $('#detail').innerHTML=`<div class="line"><div class="tags"><b class="${team}">${team}</b>${esc(tag)}</div><div class="line">${canEdit()?btn("edit","edit",managing?"Редактировать для всех":"Редактировать"):""}${btn('link','link','Скопировать ссылку')}${btn('save','save',fav.has(id)?'Убрать из избранного':'В избранное','plain '+(fav.has(id)?'saved':''))}</div></div>
- <h1>${esc(title)}</h1>${roundInfo(current)}
+ <h1>${esc(title)}</h1>
+ ${canEdit()&&!managing?'<div class="bookActions">'+(current.custom?(activeBook()?'<button data-action="backBook">← В стратбук</button>':'<button data-action="private">Моя библиотека</button>'):'<button data-action="take">Скопировать к себе</button>')+'<button data-action="book">'+icon('plus')+' В стратбук</button></div>':''}${roundInfo(current)}
  <div class="quote"><div class="line"><b>${icon(tab==='calls'?'mic':tab)}${({calls:'В голосовой чат',nades:'Задача гранаты',positions:'Главное правило',tips:'Идея'})[tab]}</b>${btn('copy','copy','Скопировать текст')}</div><p>${esc(voice)}</p></div>
  ${current.tracks?shotList(compileTracks(current.tracks),true):""}${lineupHTML(current)}<div><h3>${esc(heading)}</h3><ol>${steps.map((x,i)=>'<li><i>'+(i+1)+'</i><span>'+esc(x)+'</span></li>').join('')}</ol></div>
  ${plan?'<details><summary>'+icon('plan')+'План Б</summary><p>'+esc(plan)+'</p></details>':''}
@@ -322,11 +323,11 @@ function modal(title,content){
  pause();dialog.innerHTML='<div class="line"><h2 id="modalTitle">'+title+'</h2>'+btn('close','close','Закрыть')+'</div>'+content;dialog.showModal();dialog.scrollTop=0;
 }
 function browse(saved){
- modal(saved?'Избранное':'Поиск по всем картам','<input type="search" aria-label="Поиск" placeholder="Например, Mirage или дым"><div id="results"></div>');
+ modal(saved?'Избранное':'Общая библиотека','<input type="search" aria-label="Поиск" placeholder="Например, Mirage или дым"><div id="results"></div>');
  const input=$('dialog input');
  input.oninput=()=>{
   const q=input.value.toLowerCase().trim().split(/\s+/);
-  const hits=entries.filter(e=>{
+  const hits=(saved?entries:ready?publicEntries:defaults).filter(e=>{
    let full=[maps[e.map].name,e.map,e.title,e.site,e.tag,tabs[e.tab],e.team,e.team==='T'?'атака':'защита',e.voice,e.src?.label,e.src?.event,e.aim,...e.steps].join(' ').toLowerCase();
    if(e.map==='dust2'&&e.site==='A'&&/машин|\bcar\b|кар[ау]?(?:\s|[.,]|$)/.test(full))full+=' кар car машина машины';
    if(mapSpots[e.map]){
@@ -358,7 +359,7 @@ document.addEventListener('click',ev=>{
  if(category)return showMaps(category);
  if(id){const target=entries.find(e=>e.id===id);if(target){if(current.team!==target.team||current.tab!==target.tab||current.map!==target.map)filterBy="";go(target);if(innerWidth<1001)document.getElementById("side").scrollIntoView()}return}
  if(map||team||tab){filterBy="";
-  const pool=entries.filter(e=>e.map===(map||current.map)&&e.tab===(tab||current.tab)&&e.team===(team||current.team));
+  const pool=(ready?publicEntries:defaults).filter(e=>e.map===(map||current.map)&&e.tab===(tab||current.tab)&&e.team===(team||current.team));
   return go(pool.find(e=>!map&&e.site===current.site)||pool[0]);
  }
  switch(action){
@@ -386,6 +387,15 @@ document.addEventListener('click',ev=>{
   try{localStorage.setItem('roundbook-saved',JSON.stringify([...fav]));notice(on?'Добавлено в избранное':'Удалено из избранного')}
   catch{notice('Избранное доступно до перезагрузки')}break}
  case 'link':return shareCard(current);
+ case 'backBook':return activeBook()?showBook(activeBook()):openLibrary();
+ case 'take':{
+  const {ids,items}=collectCards([current],false);
+  return (items.length?persist([...changes,...items]):Promise.resolve()).then(()=>{
+   go(personalEntries.find(e=>e.id===ids[0]));notice(items.length?'Копия сохранена':'Уже в твоей библиотеке');
+  }).catch(e=>notice(e.message));
+ }
+ case 'book':return chooseBook(current);
+ case 'private':return openLibrary('items');
  case 'rounds':return myRounds();
  case 'copy':copy(current.voice);break;
  case 'big':toggleBig();break;

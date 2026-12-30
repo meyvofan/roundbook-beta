@@ -27,7 +27,7 @@ function extrasHTML(e){
  const refs=(e.links||[]).map(k=>entries.find(n=>(n.ref||n.id)===k)).filter(Boolean);
  if(refs.length)out+='<section class="related"><h3>Гранаты к плану</h3>'+refs.map(n=>'<button data-id="'+n.id+'">'+icon('nades')+esc(n.title)+'<small>'+esc(n.tag)+'</small></button>').join('')+'</section>';
  if(e.tab==="nades"){
-  const used=entries.filter(n=>n.links?.includes(e.ref||e.id));
+  const used=(e.custom?personalEntries:publicEntries).filter(n=>n.links?.includes(e.ref||e.id));
   if(used.length)out+='<section class="related"><h3>Где применять</h3>'+used.map(n=>'<button data-id="'+n.id+'">'+esc(n.title)+'</button>').join('')+'</section>';
  }
  if(e.url&&!(e.origin&&e.tab==='nades'))out+=href(e.url,'Мой материал');
@@ -48,7 +48,7 @@ document.addEventListener('click',ev=>{
  const btn=ev.target.closest('[data-filter]');
  if(!btn)return;
  filterBy=btn.dataset.filter;
- const next=entries.find(x=>x.map===current.map&&x.team===current.team&&x.tab===current.tab&&(!filterBy||filterBy==='PRO'&&x.src||x.site===filterBy||x.tag===filterBy));
+ const next=(current.custom?personalEntries:publicEntries).find(x=>x.map===current.map&&x.team===current.team&&x.tab===current.tab&&(!filterBy||filterBy==='PRO'&&x.src||x.site===filterBy||x.tag===filterBy));
  if(next)go(next);
 });
 function cleanItem(v){
@@ -98,12 +98,12 @@ function cleanItem(v){
  return e
 }
 let role=cloud?'guest':'offline',managing=false;
-let personal={revision:0,items:[]},catalog={revision:0,items:[]};
+let personal={revision:0,items:[],books:[]},catalog={revision:0,items:[]};
 function canEdit(){return ready&&role!=='guest'}
 function accountTools(){
  if(managing&&!cloud)return '<button class="auth" data-action="admin">Публикация · '+publisher.count()+'</button>';
  if(!ready)return cloud?'<button class="auth" data-action="retry">Обновить</button>':'';
- return '<button class="auth" data-action="rounds">Мои раунды</button>'+btn('library','edit','Мои материалы','box');
+ return '<button class="auth" data-action="library" title="Мои раунды и материалы">Моя библиотека</button>';
 
 
 }
@@ -113,6 +113,67 @@ function changeScope(){
  filterBy='';rebuild();render();
  notice(managing?'Режим администратора · личные правки скрыты':'Режим личных материалов');
 }
+function cleanPersonal(v){
+ const item=cleanItem(v);
+ const source=v.sourceId;
+ if(typeof source==='string'&&source!==item.id&&source.startsWith([item.map,item.tab,item.team,''].join('/'))&&
+    (defaults.some(x=>x.id===source)||/\/local-[a-f0-9-]{10,50}$/.test(source)&&source.split('/').length===4)){
+  item.sourceId=source;
+ }
+ return item;
+}
+// Only rewrite references inside the incoming collection. A public link in a
+// new edit must stay public even if a private copy already exists.
+function separatePersonal(raw,existing=[]){
+ const publicById=new Map([...defaults,...catalog.items].map(x=>[x.id,x]));
+ const items=raw.map(cleanPersonal);
+ const used=new Set(items.map(x=>x.id)),refs=new Map();
+ if(used.size!==items.length)throw Error('Повторяются личные карточки.');
+ for(const item of items){
+  const source=publicById.get(item.id);
+  if(!source)continue;
+  const oldId=item.id;
+  const previous=existing.find(x=>x.sourceId===oldId&&!used.has(x.id));
+  item.id=previous?.id||[item.map,item.tab,item.team,'local-'+crypto.randomUUID()].join('/');
+  used.add(item.id);
+  item.sourceId=oldId;
+  const base=defaults.find(x=>x.id===oldId);
+  if(item.counts&&!item.tracks&&!item.lanes&&(base?.legacy||base)?.routes)item.template=oldId;
+  if(item.tab==='nades'){
+   refs.set(oldId,item.id);
+   if(base?.ref)refs.set(base.ref,item.id);
+  }
+  if(!item.links&&source.links)item.links=source.links.slice();
+ }
+ for(const item of items)if(item.links)item.links=item.links.map(k=>refs.get(k)??k);
+ return items.map(cleanPersonal);
+}
+let pendingBackup=false;
+function writePersonal(value,expected){
+ const raw=localStorage.getItem(storeKey);
+ if((raw?JSON.parse(raw).revision:0)!==expected)throw Error('Список изменился в другой вкладке. Обнови страницу.');
+ if(pendingBackup){
+  if(!raw)throw Error('Обнови страницу перед переносом.');
+  const key=storeKey+'-before-split';
+  if(!localStorage.getItem(key))localStorage.setItem(key,raw);
+ }
+ localStorage.setItem(storeKey,JSON.stringify(value));
+ pendingBackup=false;
+}
+function migratePersonal(){
+ if(!personal.items.some(v=>defaults.some(x=>x.id===v.id)||catalog.items.some(x=>x.id===v.id)))return;
+ const previous=personal.items,items=separatePersonal(previous);
+ personal.items=items;
+ if(!cloud){
+  pendingBackup=true;
+  const books=remapBooks(personal.books,previous,items);
+  personal.books=books;
+  const next={revision:personal.revision+1,items,books};
+  try{writePersonal(next,personal.revision);personal=next}
+  catch{notice('Перенос не записан. Скачай JSON в разделе «Моя библиотека».')}
+ }
+}
+let publicEntries=[],personalEntries=[];
 function rebuild(){
  const byId=new Map(defaults.map(e=>[e.id,e]));
  function overlay(v,shared){
@@ -134,8 +195,14 @@ function rebuild(){
   byId.set(e.id,e);
  }
  for(const v of catalog.items)overlay(v,true);
- if(!managing)for(const v of personal.items)overlay(v,false);
- entries=[...byId.values()];
+ publicEntries=[...byId.values()];
+ byId.clear();
+ if(!managing){
+  migratePersonal();
+  for(const v of personal.items)overlay(v,false);
+ }
+ personalEntries=[...byId.values()];
+ entries=publicEntries.concat(personalEntries);
  const source=managing?catalog:personal;
  changes=source.items;revision=source.revision;
 }
@@ -157,18 +224,22 @@ async function loadCards(){
    }
    data=JSON.parse(localStorage.getItem(storeKey)||'{"revision":0,"items":[]}');
   }
-  personal={revision:data.revision,items:data.items.map(cleanItem)};
+  if(!Number.isSafeInteger(data.revision)||data.revision<0)throw Error();
+  personal={revision:data.revision,items:data.items.map(cleanPersonal),books:cleanBooks(data.books??[],data.items)};
+  pendingBackup=false;
   ready=true;rebuild();render();
   if(!cloud)publisher.init();
  }catch{ready=false;render();notice('Не удалось загрузить правки. Обнови страницу.')}
 }
-async function persist(items){
+async function persist(items,books=personal.books){
  if(!canEdit()||busy||managing&&role!=='admin')throw Error('Проверь вход в аккаунт и обнови страницу.');
  if(items.length>300)throw Error('В этом разделе можно хранить до 300 правок.');
  if(managing&&!cloud){publisher.stage(items);return}
  busy=true;
  try{
-  const next=items.map(cleanItem);
+  const next=managing?items.map(cleanItem):separatePersonal(items);
+  const value={revision:revision+1,items:next};
+  if(!managing)value.books=cleanBooks(books,next);
   if(cloud){
    const r=await fetch(managing?'/api/catalog':'/api/cards',{method:'PUT',headers:{'Content-Type':'application/json','X-Roundbook':'edit'},body:JSON.stringify({revision,items:next})});
    if(r.status===409)throw Error('Есть более свежие правки. Обнови страницу перед сохранением.');
@@ -176,10 +247,8 @@ async function persist(items){
    if(r.status===413)throw Error('Размер правок превышает 1 МБ.');
    if(!r.ok)throw Error('Сохранить не удалось. Проверь подключение.');
   }else{
-   if((JSON.parse(localStorage.getItem(storeKey)||'{}').revision||0)!==revision)throw Error('Список изменился в другой вкладке. Обнови страницу.');
-   localStorage.setItem(storeKey,JSON.stringify({revision:revision+1,items:next}));
+   writePersonal(value,revision);
   }
-  const value={revision:revision+1,items:next};
   if(managing)catalog=value;else personal=value;
   rebuild();filterBy='';
  }finally{busy=false}
@@ -191,22 +260,24 @@ function library(){
   modal('Опубликованные правки','<p>Администратор · изменения видны всем. Чтобы изменить карточку, открой её и нажми карандаш.</p><div class="shelf">'+(changes.length?entries.filter(e=>e.shared).map(e=>itemHTML(e,true)).join(''):'<p class="note">Общая база пока совпадает с исходной версией.</p>')+'</div>');
   return;
  }
- modal('Мои материалы',`<p>${cloud?(role==='admin'?'Администратор':'Игрок')+' · здесь видны только твои личные правки.':'Правки хранятся в этом браузере. Для переноса сохрани JSON.'} Базовые карточки можно восстановить.</p>
-
- <div class="refs"><button id="backup" class="boxText">Скачать JSON</button><label class="boxText">Импорт JSON<input hidden id="restore" type="file" accept=".json"></label></div>
- <div id="importStatus" role="status"></div><div class="shelf">${changes.length?entries.filter(e=>e.custom).map(e=>itemHTML(e,true)).join(''):'<p class="note">Открой карточку и нажми карандаш или выбери «Добавить» в нужном разделе.</p>'}</div>`);
+ openLibrary();
+}
+function backupControls(){
  $('#backup').onclick=()=>{
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({format:'roundbook-2',items:changes},null,2)],{type:'application/json'}));a.download='roundbook-personal.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({format:'roundbook-2',items:changes,books:personal.books},null,2)],{type:'application/json'}));a.download='roundbook-personal.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  };
  $('#restore').onchange=async e=>{
   const f=e.target.files[0],status=$('#importStatus');if(!f)return;
   try{
-   if(f.size>1500000)throw Error();
-   const data=JSON.parse(await f.text());if(data.format!=='roundbook-2'||!data.items?.length)throw Error();
-   const added=data.items.map(cleanItem);const merged=new Map(changes.map(x=>[x.id,x]));
+   if(f.size>8000000)throw Error();
+   const data=JSON.parse(await f.text());if(data.format!=='roundbook-2'||!Array.isArray(data.items)||(!data.items.length&&!data.books?.length))throw Error();
+   const added=separatePersonal(data.items,changes);const merged=new Map(changes.map(x=>[x.id,x]));
    added.forEach(x=>merged.set(x.id,x));
-   status.innerHTML='<p>Записей в файле — '+added.length+'. При совпадении идентификаторов будет заменено '+(added.length+changes.length-merged.size)+'.</p><button class="new" id="merge">Применить импорт</button>';
-   $('#merge').onclick=async()=>{try{await persist([...merged.values()]);dialog.close();render();notice('Импорт завершён')}catch(e){status.textContent=e.message}};
+   const incoming=remapBooks(cleanBooks(data.books??[],data.items),data.items,added);
+   const books=new Map(personal.books.map(b=>[b.id,b]));
+   incoming.forEach(b=>books.set(b.id,b));
+   status.innerHTML='<p>Записей в файле — '+added.length+'. Стратбуков — '+incoming.length+' (замена — '+(incoming.length+personal.books.length-books.size)+'). При совпадении идентификаторов будет заменено '+(added.length+changes.length-merged.size)+'.</p><button class="new" id="merge">Применить импорт</button>';
+   $('#merge').onclick=async()=>{try{await persist([...merged.values()],[...books.values()]);dialog.close();render();notice('Импорт завершён')}catch(e){status.textContent=e.message}};
   }catch{status.textContent='Не удалось прочитать файл Roundbook. Правки сохранены без изменений.'}
  };
 }
@@ -248,7 +319,7 @@ function editItem(old,context=old||current){
  ${call||tip?'<details class="choose"><summary>Гранаты к плану</summary>'+entries.filter(n=>n.map===map&&n.tab==='nades'&&n.team===team).map(n=>'<label><input type="checkbox" name="links" value="'+(n.ref||n.id)+'" '+(old?.links?.includes(n.ref||n.id)?'checked':'')+'>'+esc(n.title)+' · '+esc(n.tag)+'</label>').join('')+'</details>':''}
  </div></div>
  <div id="warning" role="alert"></div>
- <div class="editActions">${(managing?old?.shared:old?.custom)?'<button type="button" id="remove">'+(predefined?'Восстановить оригинал':'Удалить')+'</button>':''}<button type="button" data-action="close">Отмена</button><button type="submit" class="new">${managing?(cloud?'Опубликовать':'В черновики'):'Сохранить'}</button></div>
+ <div class="editActions">${(managing?old?.shared:old?.custom)?'<button type="button" id="remove">'+(predefined?'Восстановить оригинал':'Удалить')+'</button>':''}<button type="button" data-action="close">Отмена</button><button type="submit" class="new">${managing?(cloud?'Опубликовать':'В черновики') :predefined?'Сохранить копию':'Сохранить'}</button></div>
  </form>`);
  const form=$('#editForm'),read=()=>Object.fromEntries(new FormData(form)),history=[];
  for(const list of form.querySelectorAll('.editList')){
@@ -318,6 +389,10 @@ function editItem(old,context=old||current){
  }
  paint();
  if($('#remove'))$('#remove').onclick=async ev=>{
+  if(!managing){
+   const used=[...personal.books.filter(b=>b.ids.includes(old.id)),...changes.filter(e=>e.links?.includes(old.id))];
+   if(used.length){$('#warning').textContent='Сначала убери материал из подборок и тактик: '+used.map(x=>x.title).join(', ');return}
+  }
   if(!ev.target.dataset.confirm){ev.target.dataset.confirm='1';ev.target.textContent=managing&&cloud?'Подтвердить для всех':'Подтвердить';return}
   try{
    await persist(changes.filter(x=>x.id!==old.id));
@@ -333,7 +408,7 @@ function editItem(old,context=old||current){
   else if(readTracks)Object.assign(v,readTracks());
   else{v.marks=pins;v.legend=d.legend.split(',')}
   try{
-   const next=cleanItem(v);
+   const next=managing?cleanItem(v):predefined?separatePersonal([v])[0]:cleanPersonal({...v,sourceId:old?.sourceId});
    await persist([...changes.filter(x=>x.id!==next.id),next]);
    go(entries.find(x=>x.id===next.id));notice(managing?(cloud?'Опубликовано для всех':'В черновиках · открой «Публикация»'):'Сохранено');
   }catch(e){$('#warning').textContent=e.message}

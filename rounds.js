@@ -34,15 +34,15 @@ function readPacket(data){
  if(items.length!==extra.length+1)throw Error();
  return items;
 }
-async function encodePacket(packet){
+async function encodePacket(packet,prefix="rb1."){
  const bytes=new TextEncoder().encode(JSON.stringify(packet));
- if(bytes.length>100000)throw Error('Слишком много данных. Используй экспорт JSON в «Моих материалах».');
+ if(bytes.length>100000)throw Error('Слишком много данных. Используй экспорт JSON в «Моей библиотеке».');
  const pipe=new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
  const zip=new Uint8Array(await new Response(pipe).arrayBuffer());
- if(zip.length>24000)throw Error('Слишком много данных. Используй экспорт JSON в «Моих материалах».');
- return 'rb1.'+btoa(String.fromCharCode(...zip)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+ if(zip.length>24000)throw Error('Слишком много данных. Используй экспорт JSON в «Моей библиотеке».');
+ return prefix+btoa(String.fromCharCode(...zip)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 }
-async function decodePacket(code){
+async function decodePacket(code,book=false){
  if(code.length>32004||!/^rb1\.[a-zA-Z0-9_-]+$/.test(code))throw Error();
  const bytes=Uint8Array.from(atob(code.slice(4).replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
  const pipe=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
@@ -55,31 +55,10 @@ async function decodePacket(code){
   if(size+value.length>output.length){await reader.cancel();throw Error()}
   output.set(value,size);size+=value.length;
  }
- return readPacket(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(output.subarray(0,size))));
+ const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(output.subarray(0,size)));
+ return book?readBook(data):readPacket(data);
 }
-function myRounds(){
- const mine=entries.filter(e=>e.tab==='calls'&&e.custom).reverse();
- modal('Мои раунды',`
- <p class="note">Раунды хранятся в этом браузере. Резервную копию можно скачать в «Моих материалах».</p>
- <div class="fields"><div class="pair">
- <label>Карта<select id="pickMap">${Object.entries(maps).map(([k,m])=>'<option value="'+k+'" '+(current.map===k?'selected':'')+'>'+m.name+'</option>').join('')}</select></label>
- <label>Сторона<select id="pickTeam"><option value="T">T · Атака</option><option value="CT" ${current.team==='CT'?'selected':''}>CT · Защита</option></select></label>
- </div></div>
- <button class="new" id="startRound">${icon('plus')} Создать раунд</button>
- <div class="refs">${current.tab==='calls'?'<button id="forkRound">Взять за основу открытый колл</button>':''}<button id="pasteRound">Открыть по коду</button></div>
- <div class="line"><h3>Сохранённые · ${mine.length}</h3><button class="plain" data-action="library">Мои материалы</button></div>
- <div class="shelf">${mine.map(e=>'<div class="line">'+itemHTML(e,true)+'<button class="box" title="Поделиться" aria-label="Поделиться" data-send="'+e.id+'">'+icon('link')+'</button></div>').join('')||'<p class="note">Здесь появятся твои тактики и копии раундов друзей.</p>'}</div>`);
- $('#startRound').onclick=()=>editItem(null,{map:$('#pickMap').value,team:$('#pickTeam').value,tab:'calls',site:'A'});
- if($('#forkRound'))$('#forkRound').onclick=()=>{
-  const draft=cloneCard(current);
-  editItem({...draft,custom:false,routes:current.routes,title:('Копия · '+draft.title).slice(0,80)});
- };
- for(const btn of dialog.querySelectorAll('[data-send]'))btn.onclick=()=>shareCard(mine.find(e=>e.id===btn.dataset.send));
- $('#pasteRound').onclick=()=>{
-  modal('Открыть по коду','<div class="fields"><label>Код или ссылка Roundbook<textarea id="code" rows="4" maxlength="33000"></textarea></label></div><button class="new" id="unpack">Посмотреть</button>');
-  $('#unpack').onclick=()=>receiveCard($('#code').value.trim().split('#').at(-1));
- };
-}
+function myRounds(){openLibrary('items','calls')}
 async function shareCard(item){
  const address=new URL(location.href);address.searchParams.delete('admin');address.hash='';
  const base=address.href;
@@ -90,7 +69,7 @@ async function shareCard(item){
   const url=base+'#'+code,link=online&&url.length<=1950;
   modal('Поделиться',`<p><b>${esc(item.title)}</b></p>
   <p>Получатель увидит копию карточки${packet.attachments.length?' и прикреплённые личные гранаты ('+packet.attachments.length+')':''}. Дальнейшие правки останутся у тебя.</p>
-  <p class="note">${link?'Открыть копию сможет любой, у кого есть ссылка.':'Отправь код другу. В той же версии Roundbook он сможет выбрать «Мои раунды» → «Открыть по коду».'}</p>
+  <p class="note">${link?'Открыть копию сможет любой, у кого есть ссылка.':'Отправь код другу. В той же версии Roundbook он сможет выбрать «Моя библиотека» → «Открыть по коду».'}</p>
   <div class="fields"><textarea rows="3" readonly aria-label="Код или ссылка" id="outgoing"></textarea></div>
   <button class="new" id="send">${icon('link')} Скопировать ${link?'ссылку':'код'}</button>`);
   $('#outgoing').value=link?url:code;
@@ -102,6 +81,11 @@ async function shareCard(item){
 }
 async function receiveCard(code,fromURL=false){
  try{
+  if(code.startsWith('rbk1.')){
+   const pack=await decodePacket('rb1.'+code.slice(5),true);
+   if(!fromURL||location.hash==='#'+code)previewBook(pack);
+   return;
+  }
   const items=await decodePacket(code),[card]=items;
   if(fromURL&&location.hash!=='#'+code)return;
   if(managing)return notice('Выйди из режима администратора для импорта в личные материалы.');
@@ -124,7 +108,7 @@ async function receiveCard(code,fromURL=false){
    ${highlights.length?'<h3>Гранаты</h3><p>'+esc(highlights.join(' · '))+'</p>':''}
    ${plan?'<h3>План Б</h3><p>'+esc(plan)+'</p>':''}
    <p class="note">В браузере сохранится отдельная копия. Существующие записи останутся без изменений.</p>
-   <p id="receiveError" role="alert"></p><button class="new" id="addRound">Сохранить в «${tab==='calls'?'Мои раунды':'Мои материалы'}»</button>`);
+   <p id="receiveError" role="alert"></p><button class="new" id="addRound">Сохранить в мою библиотеку</button>`);
   $('#addRound').onclick=async ev=>{
    const button=ev.currentTarget;button.disabled=true;
    try{await persist([...changes,...items]);go(entries.find(e=>e.id===card.id));notice('Копия сохранена')}
@@ -133,7 +117,7 @@ async function receiveCard(code,fromURL=false){
  }catch{modal('Код не распознан','<p>Проверь, что ссылка или код скопированы полностью. Твои материалы не изменились.</p>')}
 }
 function checkIncoming(){
- if(location.hash.startsWith('#rb1.'))receiveCard(location.hash.slice(1),true);
+ if(/^#rbk?1\./.test(location.hash))receiveCard(location.hash.slice(1),true);
 }
 window.addEventListener('hashchange',checkIncoming);
 checkIncoming();

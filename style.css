@@ -380,3 +380,43 @@ button.shotRow:hover{border-color:var(--hi)}
  .mastRoute{animation:traceRoute 1.5s ease-out}
 }
 @keyframes traceRoute{from{stroke-dashoffset:70}to{stroke-dashoffset:0}}
+/* Личная библиотека */
+dialog:has(.books){width:min(720px,95vw);max-height:90dvh;overflow-wrap:anywhere}
+.books{margin-top:16px}
+.books .primary,.bookBar button,.bookBar label,.bookTabs button,.bookActions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;padding:10px 14px;cursor:pointer;background:#252930;font-weight:600;font-size:.9rem}
+.books .primary{background:var(--hi);color:#141809}
+.books button:disabled{opacity:.42;cursor:default}
+.bookBar,.bookActions,.bookTabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0}
+.bookActions button{flex:1;padding:8px 3px;font-size:.79rem}
+.bookActions button:last-child{color:var(--hi)}
+.bookTabs{padding:4px;background:var(--bg);border-radius:11px;gap:3px}
+.bookTabs button{background:transparent;color:var(--muted);flex:1;padding:9px 5px}
+.bookTabs [aria-pressed=true]{background:#2b3038;color:var(--ink)}
+.bookGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+.bookGrid button{flex-direction:column;align-items:start;text-align:left;background:linear-gradient(115deg,#242a2e,#1b1e24);border:1px solid #363c44;border-left:4px solid var(--hi);padding:17px;border-radius:10px;overflow-wrap:anywhere}
+.bookGrid strong{font-size:1.15rem;line-height:1.25}
+.bookGrid small{color:var(--hi);font-weight:600}
+.bookGrid span,.books small{font-size:.82rem;color:var(--muted)}
+.bookEmpty{text-align:center;background:var(--bg);border-radius:11px;padding:26px 8%}
+.bookNote{white-space:pre-wrap;padding:10px 14px;border-left:2px solid var(--cyan);background:var(--bg)}
+.books summary{cursor:pointer;font-weight:600}
+.books .backups{margin-top:20px;padding:15px 0 0;border-top:1px solid var(--line);font-size:.86rem;color:var(--muted)}
+.bookSearch{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:6px;margin:12px 0}
+.bookSearch input,.bookSearch select{font:inherit;font-size:.86rem;background:var(--bg);border:1px solid #3c4248;border-radius:8px;padding:10px 8px;min-width:0;margin:0;color:var(--ink)}
+.bookRow,#pickList label{display:flex;align-items:center;border-bottom:1px solid var(--line);gap:4px}
+.bookRow .item{flex:1;min-width:0}
+.bookRow button:not(.item){width:34px;height:40px;color:var(--muted)}
+.bookRow button:not(.item):hover,.bookBar label:hover{color:var(--hi)}
+#pickList,#personalRows{max-height:41dvh;overflow:auto;overscroll-behavior:contain}
+#pickList label{cursor:pointer;gap:12px;padding:11px}
+#pickList label:hover,#pickList label:has(:checked){background:#c2fb550d}
+#pickList input{width:18px;height:18px;margin:0;accent-color:var(--hi);flex-shrink:0}
+#pickList small{display:block}
+#bookError,.bookBar .danger{color:#ff9797}
+@media(max-width:600px){
+ .bookSearch{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .bookSearch input{grid-column:1/-1}
+ .bookBar button,.bookBar label,.books .primary,.bookTabs button{font-size:.8rem;padding:10px 8px}
+ .bookRow{gap:0}.bookRow .item{padding:10px 5px}.bookRow button:not(.item){width:30px}
+ .bookBar .primary{flex:1}
+}

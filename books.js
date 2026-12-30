@@ -1,0 +1,291 @@
+'use strict';
+function cleanBooks(books,items){
+ const allowed=new Set(items.map(x=>x.id)),seen=new Set();
+ if(!Array.isArray(books)||books.length>100)throw Error('Можно хранить до 100 стратбуков.');
+ return books.map(({id,title,note='',ids})=>{
+  if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id)||seen.has(id)||typeof title!=='string'||!title.trim()||title.length>64||typeof note!=='string'||note.length>1000)throw Error('Проверь название и описание стратбука.');
+  if(!Array.isArray(ids)||ids.length>300||new Set(ids).size!==ids.length||ids.some(k=>!allowed.has(k)))throw Error('В стратбуке есть недоступные материалы.');
+  seen.add(id);
+  return {id,title:title.trim(),note:note.trim(),ids:[...ids]};
+ });
+}
+function remapBooks(books,before,after){
+ const ids=new Map(before.map((x,i)=>[x.id,after[i].id]));
+ return books.map(b=>({...b,ids:b.ids.map(k=>ids.get(k))}));
+}
+function bookCards(book){
+ return book.ids.map(id=>personalEntries.find(e=>e.id===id));
+}
+// A single table for the whole selection keeps repeated grenades shared.
+// Private copies are reused only when adding to the local library.
+function collectCards(selected,sharing){
+ const copies=new Map(),items=[];
+ function visit(e){
+  if(!e)throw Error('Не найдена связанная граната. Проверь тактику.');
+  if(copies.has(e.id))return copies.get(e.id);
+  if(!sharing&&e.custom)return e.id;
+  const copy=cloneCard(e);
+  if(copy.links)copy.links=copy.links.map(k=>visit(entries.find(n=>n.tab==='nades'&&n.map===e.map&&n.team===e.team&&(n.ref||n.id)===k)));
+  if(!sharing){
+   copy.sourceId=e.id;
+   const same=changes.find(x=>x.sourceId===e.id&&JSON.stringify({...x,id:copy.id})===JSON.stringify(copy));
+   if(same){copies.set(e.id,same.id);return same.id}
+  }
+  copies.set(e.id,copy.id);
+  items.push(copy);
+  return copy.id;
+ }
+ const ids=[...new Set(selected.map(visit))];
+ return {ids,items};
+}
+function makeBook(book){
+ const {ids,items}=collectCards(bookCards(book),true);
+ return {format:'roundbook-book-1',title:book.title,note:book.note,ids,items};
+}
+function readBook(data){
+ if(data.format!=='roundbook-book-1'||!Array.isArray(data.items)||!data.items.length||data.items.length>300)throw Error();
+ const items=data.items.map(cleanItem);
+ const [book]=cleanBooks([{id:crypto.randomUUID(),title:data.title,note:data.note,ids:data.ids}],items);
+ const byId=new Map(items.map(e=>[e.id,e])),used=new Set(book.ids);
+ if(byId.size!==items.length||items.some(x=>!x.id.includes('/local-')))throw Error();
+ const copies=items.map(cloneCard),ids=new Map(items.map((e,i)=>[e.id,copies[i].id]));
+ for(const [i,e] of items.entries()){
+  if(data.items[i].links!==undefined&&JSON.stringify(e.links)!==JSON.stringify(data.items[i].links))throw Error();
+  if(e.links)copies[i].links=e.links.map(k=>{
+   const n=byId.get(k);
+   if(n?.tab!=='nades'||n.team!==e.team||n.map!==e.map)throw Error();
+   used.add(k);
+   return ids.get(k);
+  });
+ }
+ if(used.size!==items.length)throw Error();
+ return {book:{...book,ids:book.ids.map(k=>ids.get(k))},items:copies};
+}
+async function saveBook(book,items=[]){
+ if(managing||cloud)throw Error('Стратбуки доступны в локальной библиотеке.');
+ const books=personal.books.filter(b=>b.id!==book.id);
+ await persist([...changes,...items],[book,...books]);
+ render();
+}
+function bookSummary(book){
+ const cards=bookCards(book),areas=[...new Set(cards.map(e=>maps[e.map].name))];
+ return `<small>${areas.join(' · ')||'Пока пусто'}</small><strong>${esc(book.title)}</strong><span>Тактики ${cards.filter(x=>x.tab==='calls').length} · Гранаты ${cards.filter(x=>x.tab==='nades').length} · Всего ${cards.length}</span>`;
+}
+function bookModal(title,content){
+ modal(title,`<div class="books">${content}<div id="bookError" role="alert"></div></div>`);
+}
+function bindBook(selector,fn){
+ const el=$(selector);
+ if(el)el.onclick=async ev=>{
+  ev.preventDefault();
+  if(el.disabled)return;
+  el.disabled=true;
+  try{await fn(ev)}catch(err){if($('#bookError'))$('#bookError').textContent=err.message;else notice(err.message)}
+  finally{el.disabled=false}
+ };
+}
+function bookGrid(list){
+ return `<div class="bookGrid">${list.map(b=>`<button data-book="${b.id}">${bookSummary(b)}</button>`).join('')}</div>`;
+}
+function openLibrary(view='books',tab=''){
+ if(managing)return library();
+ const list=personal.books,mine=personalEntries.slice().reverse();
+ bookModal('Моя библиотека',`
+ <div class="bookTabs"><button id="booksTab" aria-pressed="${view==='books'}">Стратбуки · ${list.length}</button><button id="itemsTab" aria-pressed="${view==='items'}">Материалы · ${mine.length}</button></div>
+ ${view==='books'?`<div class="bookBar"><button class="primary" id="newBook">${icon('plus')} Создать стратбук</button><button id="pasteRound">Открыть по коду</button><label>Из файла<input type="file" id="bookFile" accept=".json" hidden></label></div>
+ ${list.length?bookGrid(list):'<div class="bookEmpty"><h3>Собери план на матч</h3><p>Добавь тактики и гранаты из каталога или своих материалов. Отправь друзьям подборку вместе с ролями и таймингами.</p></div>'}`:
+ `<div class="bookBar"><button class="primary" id="newItem">${icon('plus')} Создать материал</button><button id="catalogPick">Из общей библиотеки</button></div>
+ ${searchControls(tab)}<div id="personalRows"></div>`}
+ <details class="backups"><summary>Резервная копия · данные в этом браузере</summary>
+ <p class="note">JSON содержит все личные материалы и стратбуки. Чтобы отправить одну подборку, открой её и нажми «Поделиться».</p>
+ <div class="bookBar"><button id="backup">Скачать JSON</button><label>Восстановить JSON<input hidden id="restore" type="file" accept=".json"></label></div><div id="importStatus" role="status"></div></details>`);
+ backupControls();
+ bindBook('#booksTab',()=>openLibrary());
+ bindBook('#itemsTab',()=>openLibrary('items'));
+ if(view==='items'){
+  bindBook('#newItem',()=>newMaterial(tab));
+  bindBook('#catalogPick',()=>pickCards(null,true));
+  wireSearch(mine,tab,rows=>{
+   $('#personalRows').innerHTML=rows.map(libraryRow).join('')||'<p class="note">Здесь пока нет материалов. Создай свой или добавь копию из общей библиотеки.</p>';
+   for(const b of dialog.querySelectorAll('[data-send]'))b.onclick=()=>shareCard(mine.find(e=>e.id===b.dataset.send));
+   for(const b of dialog.querySelectorAll('[data-addbook]'))b.onclick=()=>chooseBook(mine.find(e=>e.id===b.dataset.addbook));
+  });
+  return;
+ }
+ for(const b of dialog.querySelectorAll('[data-book]'))b.onclick=()=>showBook(list.find(x=>x.id===b.dataset.book));
+ bindBook('#newBook',()=>editBook());
+ bindBook('#pasteRound',()=>{
+  bookModal('Открыть по коду','<div class="fields"><label>Ссылка или код стратбука либо карточки<textarea id="code" rows="4" maxlength="33000"></textarea></label></div><button class="primary" id="unpack">Посмотреть</button>');
+  bindBook('#unpack',()=>receiveCard($('#code').value.trim().split('#').at(-1)));
+ });
+ $('#bookFile').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{if(f.size>8000000)throw Error();previewBook(readBook(JSON.parse(await f.text())))}
+  catch{$('#bookError').textContent='Не удалось открыть стратбук. Проверь файл.'}
+  e.target.value='';
+ };
+}
+function libraryRow(e){
+ return `<div class="bookRow">${itemHTML(e,true)}<button data-addbook="${e.id}" aria-label="В стратбук" title="В стратбук">${icon('plus')}</button><button data-send="${e.id}" title="Поделиться" aria-label="Поделиться">${icon('link')}</button></div>`;
+}
+function bookOptions(dict,key){
+ return Object.entries(dict).map(([k,v])=>`<option value="${k}" ${k===key?'selected':''}>${v.name||v}</option>`).join('');
+}
+function newMaterial(tab){
+ bookModal('Создать материал',`<div class="fields"><label>Тип<select id="pickType">${bookOptions(tabs,tab||'calls')}</select></label><div class="pair"><label>Карта<select id="pickMap">${bookOptions(maps,current.map)}</select></label><label>Сторона<select id="pickTeam">${bookOptions({T:'Атака',CT:'Защита'},current.team)}</select></label></div></div>
+ <div class="bookBar"><button class="primary" id="startRound">Открыть редактор</button>${current.tab==='calls'?'<button id="forkRound">Взять за основу открытый колл</button>':''}</div>`);
+ bindBook('#startRound',()=>editItem(null,{map:$('#pickMap').value,team:$('#pickTeam').value,tab:$('#pickType').value,site:'A'}));
+ bindBook('#forkRound',()=>{
+  const draft=cloneCard(current);
+  editItem({...draft,sourceId:current.custom?current.sourceId:current.id,custom:false,routes:current.routes,title:('Копия · '+draft.title).slice(0,80)});
+ });
+}
+function searchControls(tab=''){
+ return `<div class="bookSearch"><input type="search" id="bookQuery" placeholder="Поиск по названию или закупке" aria-label="Поиск материалов"><select id="bookMap" aria-label="Карта"><option value="">Все карты</option>${bookOptions(maps)}</select><select id="bookTeam" aria-label="Сторона"><option value="">Сторона</option><option>T</option><option>CT</option></select><select id="bookType" aria-label="Тип"><option value="">Все типы</option>${bookOptions(tabs,tab)}</select></div>`;
+}
+function wireSearch(pool,tab,paint){
+ const q=$('#bookQuery'),m=$('#bookMap'),t=$('#bookTeam'),type=$('#bookType');
+ function update(){
+  const words=(q.value||'').trim().toLowerCase().split(/\s+/);
+  paint(pool.filter(e=>(!m.value||e.map===m.value)&&(!t.value||e.team===t.value)&&(!type.value||e.tab===type.value)&&words.every(w=>[e.title,e.tag,e.team,e.site,maps[e.map].name,e.voice,...(e.roles||[])].join(' ').toLowerCase().includes(w))));
+ }
+ type.value=tab;
+ q.oninput=m.onchange=t.onchange=type.onchange=update;
+ update();
+}
+function editBook(book,initial=[]){
+ bookModal(book?'Настройки стратбука':'Новый стратбук',`<div class="fields">
+ <label>Название<input id="bookTitle" maxlength="64" placeholder="Например, Mirage · атака" value="${esc(book?.title)}"></label>
+ <label>Заметка для команды<textarea id="bookNote" maxlength="1000" rows="3" placeholder="Порядок раундов, договорённости и роли">${esc(book?.note)}</textarea></label></div>
+ <div class="bookBar"><button class="primary" id="bookSave">${book?'Сохранить':initial.length?'Создать и добавить':'Создать'}</button><button id="bookCancel">Назад</button></div>
+ ${book?'<div class="bookBar"><button id="duplicateBook">Дублировать подборку</button><button class="danger" id="deleteBook">Удалить стратбук</button></div><p class="note">Копия использует те же материалы. При удалении подборки карточки остаются в библиотеке.</p>':''}`);
+ $('#bookTitle').focus();
+ bindBook('#bookCancel',()=>book?showBook(book):openLibrary());
+ bindBook('#bookSave',async()=>{
+  const next={id:book?.id||crypto.randomUUID(),title:$('#bookTitle').value.trim(),note:$('#bookNote').value.trim(),ids:book?.ids||[]};
+  if(!next.title)throw Error('Введи название стратбука.');
+  await addToBook(next,initial);
+ });
+ if(!book)return;
+ bindBook('#duplicateBook',()=>addToBook({...book,id:crypto.randomUUID(),title:('Копия · '+book.title).slice(0,64)},[]));
+ bindBook('#deleteBook',async ev=>{
+  const button=ev.currentTarget;
+  if(!button.dataset.confirm){button.dataset.confirm='1';button.textContent='Подтвердить удаление';return}
+  await persist(changes,personal.books.filter(b=>b.id!==book.id));openLibrary();
+ });
+}
+async function addToBook(book,selected){
+ const {ids,items}=collectCards(selected,false);
+ if(!book){
+  await persist([...changes,...items]);
+  render();openLibrary('items');return;
+ }
+ const next={...book,ids:[...new Set([...book.ids,...ids])]};
+ await saveBook(next,items);
+ showBook(next);
+}
+function chooseBook(card){
+ if(managing)return;
+ bookModal('В стратбук',`<p>${esc(card.title)}</p><div class="bookBar"><button class="primary" id="newBook">${icon('plus')} Новый стратбук</button></div>${bookGrid(personal.books)}`);
+ bindBook('#newBook',()=>editBook(null,[card]));
+ for(const b of personal.books)bindBook(`[data-book="${b.id}"]`,()=>addToBook(b,[card]));
+}
+function pickCards(book,shared=false,selected=new Map()){
+ const pool=shared?publicEntries:personalEntries;
+ bookModal('Добавить материалы',`${book?`<div class="bookTabs"><button id="minePick" aria-pressed="${!shared}">Мои материалы</button><button id="publicPick" aria-pressed="${shared}">Общая библиотека</button></div>`:'<p>Общая библиотека</p>'}
+ ${searchControls()}<div id="pickList"></div>
+ <p class="note">Из общей библиотеки сохранятся личные копии вместе со связанными гранатами.</p>
+ <div class="bookBar"><button id="commitPick" class="primary"></button><button id="cancelPick">Назад</button></div>`);
+ if(book){
+  bindBook('#minePick',()=>pickCards(book,false,selected));
+  bindBook('#publicPick',()=>pickCards(book,true,selected));
+ }
+ const count=()=>{$('#commitPick').textContent='Добавить · '+selected.size;$('#commitPick').disabled=!selected.size};
+ count();
+ wireSearch(pool,'',rows=>{
+  $('#pickList').innerHTML=rows.map(e=>{
+   const added=book?.ids.includes(e.id);
+   return `<label><input type="checkbox" value="${e.id}" ${selected.has(e.id)||added?'checked':''} ${added?'disabled':''}><span><b>${esc(e.title)}</b><small>${maps[e.map].name} · ${e.team} · ${tabs[e.tab]} · ${esc(e.tag)}</small></span></label>`;
+  }).join('')||'<p>Ничего не найдено. Проверь фильтры или выбери другую библиотеку.</p>';
+  for(const input of dialog.querySelectorAll('#pickList input'))input.onchange=()=>{
+   if(input.checked)selected.set(input.value,pool.find(e=>e.id===input.value));else selected.delete(input.value);
+   count();
+  };
+ });
+ bindBook('#cancelPick',()=>book?showBook(book):openLibrary('items'));
+ bindBook('#commitPick',()=>addToBook(book,[...selected.values()]));
+}
+let activeBookId='';
+function activeBook(){
+ return personal.books.find(b=>b.id===activeBookId&&b.ids.includes(current.id));
+}
+function showBook(book){
+ const cards=bookCards(book);
+ bookModal(esc(book.title),`<div class="bookBar"><button id="backBooks">← Стратбуки</button><button id="bookSettings">Настройки</button></div>
+ ${book.note?`<p class="bookNote">${esc(book.note)}</p>`:''}
+ <div class="bookBar"><button class="primary" id="addCards">${icon('plus')} Добавить материалы</button><button id="shareBook" ${cards.length?'':'disabled'}>${icon('link')} Поделиться</button></div>
+ ${cards.length?`<div class="bookTabs">${[['','Все'],['calls','Тактики'],['nades','Гранаты']].map(([key,title])=>`<button data-section="${key}" aria-pressed="${!key}">${title} · ${cards.filter(x=>!key||x.tab===key).length}</button>`).join('')}</div>`:'<p class="bookEmpty">Выбери материалы из своей или общей библиотеки.</p>'}
+ <div id="bookContents"></div>`);
+ bindBook('#backBooks',()=>openLibrary());
+ bindBook('#bookSettings',()=>editBook(book));
+ bindBook('#addCards',()=>pickCards(book,!personalEntries.length));
+ bindBook('#shareBook',()=>shareBook(book));
+ function paint(key){
+  for(const btn of dialog.querySelectorAll('[data-section]'))btn.setAttribute('aria-pressed',String(btn.dataset.section===key));
+  $('#bookContents').innerHTML=cards.map((e,i)=>key&&e.tab!==key?'':`<div class="bookRow"><small>${i+1}</small>${itemHTML(e,true)}
+  ${key?'':`<button data-move="${i}" data-step="-1" aria-label="Выше" ${i?'':'disabled'}>↑</button><button data-move="${i}" data-step="1" aria-label="Ниже" ${i===cards.length-1?'disabled':''}>↓</button>`}
+  <button data-move="${i}" data-step="0" aria-label="Убрать из стратбука" title="Убрать из стратбука">${icon('close')}</button></div>`).join('');
+  for(const row of dialog.querySelectorAll('#bookContents [data-id]'))row.onclick=()=>{activeBookId=book.id};
+  for(const b of dialog.querySelectorAll('[data-move]')){
+   const i=Number(b.dataset.move),d=Number(b.dataset.step);
+   bindBook(`[data-move="${i}"][data-step="${d}"]`,async()=>{
+    const ids=book.ids.slice(),scroll=dialog.scrollTop;
+    ids.splice(i,1);if(d)ids.splice(i+d,0,book.ids[i]);
+    await addToBook({...book,ids},[]);dialog.scrollTop=scroll;
+   });
+  }
+ }
+ for(const btn of dialog.querySelectorAll('[data-section]'))btn.onclick=()=>paint(btn.dataset.section);
+ paint('');
+}
+function packetSummary(book,items){
+ const byId=new Map(items.map(e=>[e.id,e])),attached=items.filter(e=>!book.ids.includes(e.id));
+ const row=e=>`<li>${esc(e.title)} <small>${maps[e.map].name} · ${e.team} · ${tabs[e.tab]}</small></li>`;
+ return `<h3>${esc(book.title)}</h3>${book.note?`<p class="bookNote">${esc(book.note)}</p>`:''}
+ <details open><summary>Материалы · ${book.ids.length}</summary><ol>${book.ids.map(id=>row(byId.get(id))).join('')}</ol></details>
+ ${attached.length?`<details><summary>Связанные гранаты · ${attached.length}</summary><ul>${attached.map(row).join('')}</ul></details>`:''}`;
+}
+async function shareBook(book){
+ const packet=makeBook(book),json=JSON.stringify(packet);
+ let code='';
+ try{code=await encodePacket(packet,'rbk1.')}catch{/* File download remains available. */}
+ const url=new URL(location.href);url.search='';url.hash=code;
+ const link=/^https?:$/.test(location.protocol)&&url.href.length<=8000;
+ bookModal('Поделиться стратбуком',`${packetSummary(packet,packet.items)}
+ <p class="note">Любой получатель увидит эту версию с заметкой, ролями, таймингами и ссылками в карточках. Личная библиотека и будущие изменения останутся у тебя.</p>
+ ${code?`<div class="fields"><textarea rows="2" readonly id="outgoing" aria-label="Ссылка или код"></textarea></div>`:''}
+ <div class="bookBar">${code?`<button class="primary" id="send">${icon('link')} Скопировать ${link?'ссылку':'код'}</button>`:''}<button id="bookDownload">Скачать файл</button><button id="bookReturn">Назад</button></div>
+ <p class="note">${link?'Отправь ссылку другу. Если мессенджер её обрежет, отправь файл.':''} Друг может открыть ${code&&!link?'код или ':''}файл в разделе «Моя библиотека» → «Стратбуки».</p>`);
+ if(code){
+  const out=$('#outgoing');out.value=link?url.href:code;
+  bindBook('#send',async()=>{
+   try{await navigator.clipboard.writeText(out.value);$('#send').textContent='Скопировано'}
+   catch{out.select();$('#send').textContent='Скопируй выделенный текст'}
+  });
+ }
+ bindBook('#bookDownload',()=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));a.download='stratbook-'+book.title+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ });
+ bindBook('#bookReturn',()=>showBook(book));
+}
+function previewBook({book,items}){
+ if(managing)return notice('Выйди из режима администратора.');
+ bookModal('Тебе прислали стратбук',`${packetSummary(book,items)}
+ <p class="note">В этом браузере появятся независимые копии. Твои материалы останутся без изменений.</p>
+ <div class="bookBar"><button class="primary" id="importBook">Сохранить стратбук</button><button data-action="close">Отмена</button></div>`);
+ bindBook('#importBook',async()=>{
+  await saveBook(book,items);
+  if(location.hash.startsWith('#rbk1.')){history.replaceState(null,'',location.pathname+location.search);render()}
+  showBook(book);
+ });
+}
