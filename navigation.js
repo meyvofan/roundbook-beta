@@ -35,8 +35,11 @@ function navMesh(floor){
    const sign=Math.sign((center[0]-a)*dy-(center[1]-b)*dx);
    return {a,b,dx,dy,nx:dy*sign,ny:-dx*sign,len:dx*dx+dy*dy};
   });
-  const enabled=edges.some(e=>e.nx||e.ny)&&(map!=='nuke'||(floor==='lower')===(z< -550));
-  return {id,z,center,edges,links,enabled};
+  // Zero-area faces can acquire nonzero normals from floating-point rounding (Dust II).
+  const area2=edges.reduce((sum,e)=>sum+(e.a-p[0][0])*e.dy-(e.b-p[0][1])*e.dx,0);
+  const enabled=Math.abs(area2)>1e-8&&(map!=='nuke'||(floor==='lower')===(z< -550));
+  const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);
+  return {id,z,center,edges,links,enabled,minX:Math.min(...xs),maxX:Math.max(...xs),minY:Math.min(...ys),maxY:Math.max(...ys)};
  });
  for(const a of mesh)a.next=a.links.map(k=>mesh[k]).filter(b=>b.enabled&&portal(a,b));
  navMeshes.set(floor,mesh);
@@ -48,6 +51,9 @@ function navChoices(floor,[x,y]){
  let best=Infinity;
  for(const a of navMesh(floor)){
   if(!a.enabled)continue;
+  // Skip polygons that cannot be nearer than the best projection already found.
+  const bx=Math.max(0,a.minX-x,x-a.maxX),by=Math.max(0,a.minY-y,y-a.maxY);
+  if(bx*bx+by*by>best+.001)continue;
   let inside=true,d=Infinity,u=x,v=y;
   for(const e of a.edges){
    const dx=x-e.a,dy=y-e.b;

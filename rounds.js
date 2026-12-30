@@ -107,7 +107,8 @@ async function receiveCard(code,fromURL=false){
   if(managing)return notice('Выйди из режима администратора для импорта в личные материалы.');
   const {map,team,site,tab,title,voice,steps,plan,roles,links}=card;
   const highlights=links?.map(k=>[...items,...defaults].find(n=>(n.ref||n.id)===k).title)||[];
-  const routes=card.tracks?.map(trackLine)||card.lanes?.map(k=>lanesAU[k][1])||defaults.find(d=>d.id===card.template)?.routes||[];
+  const template=defaults.find(d=>d.id===card.template);
+  const routes=card.tracks?.map(trackLine)||card.lanes?.map(k=>lanesAU[k][1])||(template?.legacy||template)?.routes||[];
   const pins=card.marks||[card.origin,card.zone].filter(Boolean);
   modal('Тебе прислали материал',`
    <p class="note">${maps[map].name} · ${team} · ${site} · ${tabs[tab]}</p>

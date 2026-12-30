@@ -1,14 +1,14 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const context={document:{querySelector(){return null},addEventListener(){}},URL};
-const src=['maps.js','lineups.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','plays.js','tactics.js','editor.js','admin.js','app.js'].map(file=>fs.readFileSync(file,'utf8').split('const green=')[0]).join('\n');
-vm.runInNewContext(src+';this.result={maps,entries,cleanItem,lanesAU,compileTracks}',context);
+const src=['maps.js','lineups.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','setplays.js','plays.js','tactics.js','editor.js','admin.js','app.js'].map(file=>fs.readFileSync(file,'utf8').split('const green=')[0]).join('\n');
+vm.runInNewContext(src+';this.result={maps,entries,cleanItem,lanesAU,compileTracks,navMesh,navLeg,distance}',context);
 const {entries,maps,lanesAU,cleanItem}=context.result;
 assert.equal(new Set(entries.map(e=>e.id)).size,entries.length);
 for(const e of entries){
  assert(e.voice&&e.title&&e.steps.every(Boolean)&&e.legend.every(Boolean));
  assert(e.zone||e.marks||e.routes);
  if(e.ref)assert(e.url.startsWith('https://csnades.gg/anubis/')&&e.origin&&/^setpos [-0-9. ]+;setang [-0-9. ]+$/.test(e.cmd));
- if(e.routes&&e.counts){assert.equal(e.routes.length,e.counts.length);assert.equal(e.counts.reduce((p,n)=>p+n,0),e.id==='anubis/calls/CT/retake'?3:5)}
+ if(e.routes&&e.counts){assert.equal(e.routes.length,e.counts.length);assert.equal(e.counts.reduce((p,n)=>p+n,0),e.roster||5)}
  if(e.links)for(let k of e.links)assert(entries.some(n=>(n.ref||n.id)===k&&n.tab==="nades"&&n.map===e.map&&n.team===e.team));
  const c=cleanItem({...e,counts:e.counts||(e.routes?.length===1?[5]:[3,2])});
  assert.equal(c.id,e.id);
@@ -56,8 +56,8 @@ for(const [keys,segment] of [
 
 test('Anubis · все коллы имеют броски и синхронные выходы',()=>{
  const cards=au.filter(e=>e.tab==='calls');
- assert.equal(cards.length,15);
- assert.equal(cards.filter(e=>e.team==='CT').length,6);
+ assert.equal(cards.length,30);
+ assert.equal(cards.filter(e=>e.team==='CT').length,13);
  for(const e of cards){
   const plan=context.result.compileTracks(e.tracks);
   assert(plan.shots.length>0&&plan.shots.some(s=>s.exits.length),e.id);
@@ -111,5 +111,133 @@ test('Новые раскидки четырёх карт — стороны, и
    else assert(e.steps.some(s=>s.includes('Старт и цель примерные')));
   }
   for(const e of entries.filter(e=>e.map===map&&e.tab==='calls'))assert(e.links?.length,e.id);
+ }
+});
+
+test('Dust II · вырожденный треугольник не перехватывает точки мида',()=>{
+ const mesh=context.result.navMesh('dust2');
+ assert.equal(mesh[487].enabled,false);
+});
+
+for(const map of ['ancient','mirage','dust2','inferno','anubis']){
+ test(map+' · привязка гранат, проходимость и время выхода',()=>{
+  const {distance,navLeg,navMesh,compileTracks}=context.result;
+  const sets=entries.filter(e=>e.map===map&&e.id.includes('/calls/')&&(e.id.includes('/set-')||e.id.includes('/pro-')||e.legacy));
+  for(const team of ['T','CT']){
+   const side=sets.filter(e=>e.team===team);
+   assert(side.length>=7);
+   for(const site of ['A','B','M'])assert(side.some(e=>e.site===site));
+  }
+  for(const e of sets){
+   const {tracks,id,links}=e, {paths,shots}=compileTracks(tracks);
+   assert.equal(shots.length,2,id);
+   assert.equal(new Set(links).size,shots.length,id);
+   const go=shots.find(s=>s.id==='go').land;
+   const smoke=shots.find(s=>s.kind==='Дым');
+   const other=shots.find(s=>s.kind==='Огонь'||s.kind==='Флеш');
+   if(smoke&&other)assert(distance(smoke.target,other.target)>=36,id+' · дым перекрывает огонь или вспышку');
+   for(const shot of shots){
+    const n=entries.find(x=>(x.ref||x.id)===links[shot.i]);
+    assert(n.cmd&&/места/i.test(n.technique),id);
+    assert.equal(shot.kind,n.tag,id);
+    assert.equal(shot.flight,Number(n.flight),id);
+    assert.deepEqual(shot.target,n.zone,id);
+    assert(distance(shot.origin,n.origin)<2,id);
+    const eye=Number(n.cmd.split(';')[0].split(' ')[3]);
+    const floor=navMesh(map)[tracks[shot.i].points[0][4]].z;
+    assert(Math.abs(eye-floor-62)<30,id);
+    const doubleFlash=shots.every(s=>s.kind==='Флеш');
+    assert(shot.at>=1.2&&shot.land<=go&&(shot.until>go||doubleFlash&&go-shot.land<=.81),id);
+    assert(paths[shot.i].nodes[0].leave>=shot.at+1,id);
+   }
+   for(const [i,t] of tracks.entries()){
+    assert.equal(t.nav,map,id);
+    if(i>1){
+     const dt=paths[i].nodes[0].leave-go;
+     assert(dt>=.14&&dt<=.36&&paths[i].end-go<8,id);
+    }
+    for(const other of tracks.slice(0,i))assert(distance(other.points[0],t.points[0])>=4,id);
+    for(let k=1;k<t.points.length;k++){
+     const a=t.points[k-1],b=t.points[k],leg=navLeg(map,a,b);
+     assert(leg,id);
+     const length=leg.slice(1).reduce((sum,p,j)=>sum+distance(leg[j],p),0);
+     assert(length>=1&&length<=distance(a,b)*1.6+5,id+' · обход');
+    }
+    for(const s of shots.filter(s=>s.kind==='Огонь'||s.kind==='HE')){
+     for(let time=s.land;time<s.until;time+=.05){
+      assert(distance(paths[i].position(time),s.target)>=(s.kind==='Огонь'?19:16),id+' · свой урон');
+     }
+    }
+   }
+  }
+ });
+}
+
+test('Все раунды · движение после броска, зоны действия и выход по сигналу',()=>{
+ const {compileTracks,distance,navLeg}=context.result;
+ for(const e of entries.filter(e=>e.tab==='calls')){
+  const {id,tracks}=e;
+  assert(tracks?.length,id);
+  const {paths,shots}=compileTracks(tracks);
+  assert(shots.length,id);
+  const nades=e.links.map(k=>entries.find(n=>(n.ref||n.id)===k));
+  for(const n of nades){
+   const match=shots.filter(s=>s.kind===n.tag&&distance(s.target,n.zone)<.01);
+   assert(match.length,id+' · нет броска '+n.title);
+   if(n.origin)for(const s of match){
+    assert(distance(s.origin,n.origin)<2,id+' · старт '+n.title);
+    assert.equal(s.flight,Number(n.flight),id);
+    const floor=context.result.navMesh(e.map)[tracks[s.i].points[s.anchor][4]].z;
+    assert(Math.abs(Number(n.cmd.split(';')[0].split(' ')[3])-floor-62)<30,id+' · высота');
+   }
+  }
+  for(const t of [...tracks,...(e.approach||[])]){
+   assert(t.points.length>=2,id);
+   for(let j=1;j<t.points.length;j++){
+    const a=t.points[j-1],b=t.points[j],leg=navLeg(t.nav,a,b);
+    const length=leg.slice(1).reduce((sum,p,k)=>sum+distance(leg[k],p),0);
+    assert(length>=1&&length<=distance(a,b)*1.8+6,id+' · обход '+j);
+   }
+  }
+  for(const [i,t] of tracks.entries()){
+   const path=paths[i];
+   if(e.approach){
+    assert.equal(e.approach[i].count,t.count);
+    assert(distance(e.approach[i].points.at(-1),t.points[0])<5,id);
+   }
+   for(const [j,p] of t.points.entries()){
+    if(!p[5])continue;
+    const event=shots.find(s=>s.id===p[5]),node=path.nodes[j];
+    assert(node.arrive<=event.land+.001&&node.leave>=event.land+p[3]-.001,id);
+   }
+   for(const s of shots.filter(s=>s.i===i)){
+    const node=path.nodes[s.anchor];
+    assert(node.arrive<=s.at+.001&&node.leave>=s.at+1-.001,id);
+    assert(s.anchor<t.points.length-1&&distance(path.position(path.end),s.origin)>=5,id+' · нет движения после '+s.id);
+   }
+   for(const s of shots.filter(s=>s.kind==='Огонь'||s.kind==='HE')){
+    for(let time=s.land;time<s.until;time+=.05){
+     assert(distance(path.position(time),s.target)>=(s.kind==='Огонь'?19:16),id+' · свой урон');
+    }
+   }
+  }
+  for(const smoke of shots.filter(s=>s.kind==='Дым')){
+   for(const s of shots.filter(s=>s.kind!=='Дым'&&s.land<smoke.until&&s.until>smoke.land)){
+    assert(distance(smoke.target,s.target)>=36,id+' · дым перекрывает '+s.id);
+   }
+  }
+ }
+});
+
+test('Старые версии и шаблоны сохраняют исходные линии и позиции',()=>{
+ for(const card of entries.filter(c=>c.legacy)){
+  const old=card.legacy;
+  const counts=old.routes?.length===1?[5]:[3,2];
+  const saved=cleanItem({...old,counts});
+  assert(!saved.tracks,old.id);
+  if(old.routes){
+   const copy=cleanItem({...old,id:old.id.replace(/[^/]+$/,'local-aaaaaaaabbbb'),counts,template:old.id});
+   assert.equal(copy.template,old.id);
+  }else assert.deepEqual(saved.marks,old.marks);
  }
 });

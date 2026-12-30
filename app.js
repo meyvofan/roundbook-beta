@@ -49,8 +49,10 @@ for(const [map,m] of Object.entries(maps)){
 defaults.sort((a,b)=>Number(!!a.fast)-Number(!!b.fast));
 addAncient(defaults);
 addAnubis(e=>defaults.push(e));
-prepareAnubis(defaults);
 addLineups(defaults);
+prepareAnubis(defaults);
+addSetPlays(defaults);
+prepareSiteCalls(defaults);
 let entries=defaults.slice();
 const green='#c2fb55',blue='#53d9ff',dialog=$('#dialog');
 let playback;
@@ -234,8 +236,14 @@ function draw(){
  pause();progress=0;scale=1;dx=dy=0;
  const {map,s,routes,legend,marks,zone,tag}=current;
  const m=maps[map],nuke=map==='nuke',other=nuke&&!!s.lower!==lower;
- const routeLines=current.tracks?(lower===(current.floor==='lower')?routes:null):lower?s.down:routes;
- playback=current.tracks&&routeLines?compileTracks(current.tracks):null;
+ const approach=!lower&&!current.custom&&!current.shared&&current.approach;
+ const routeLines=approach?approach.map(trackLine):current.tracks?(lower===(current.floor==='lower')?routes:null):lower?s.down:routes;
+ playback=current.tracks&&routeLines?compileTracks(approach||current.tracks):null;
+ // Stop the library preview once everyone has taken position. Smoke can outlast the play.
+ if(playback&&!current.custom&&!current.shared){
+  const lastAction=Math.max(...playback.paths.map(p=>p.end),...playback.shots.map(s=>s.land));
+  playback.duration=Math.min(playback.duration,Math.ceil(lastAction+1));
+ }
  const showRoutes=routes&&routeLines;const counts=current.counts||[current.fast?5:3,2];
  const colors=current.tracks?trackColors:[green,blue,'#ffb454','#d2a4ff','#ff899e'];
  let svg='<defs>'+colors.map((c,i)=>`<marker id="arrow${i}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.2" markerHeight="5.2" orient="auto-start-reverse"><path d="M0 0 10 5 0 10 2 5Z" fill="${c}"/></marker>`).join('')+'</defs>';
@@ -386,7 +394,7 @@ document.addEventListener('click',ev=>{
  case 'minus':zoom(-.5);break;
  case 'plus':zoom(.5);break;
  case 'seekShot':{
-  if(!playback&&current.tracks){lower=current.floor==='lower';draw()}
+  if(current.tracks&&(!playback||lower!==(current.floor==='lower'))){lower=current.floor==='lower';draw()}
   const shot=playback?.shots[Number(el.dataset.shot)];
   if(shot){pause();progress=(shot.at+Math.min(.4,shot.flight*.25))/playback.duration;move();if(innerWidth<1001)$('#board').scrollIntoView()}
   break;

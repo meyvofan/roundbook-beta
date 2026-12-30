@@ -24,18 +24,19 @@ function cleanTracks(tracks,point,floor,roster=5){
    const p=[...point([x,y]),rate,wait];
    if(sync!=null)p[5]=token(sync);
    if(!nav)return p;
-   const hit=snapNav(nav,[...p,area],previous);
+   const hit=snapNav(nav,[p[0],p[1],rate,wait,area],previous);
    check(hit&&(!previous||navLeg(nav,previous,hit)),'Нет прохода на линии '+(i+1)+'. Переставь точку.');
    if(sync!=null)hit[5]=p[5];
    previous=hit;
    return hit;
-  }),throws:throws.map(({player,at,kind,flight,target,id,anchor,after})=>{
+  }),throws:throws.map(({player,at,kind,flight,target,id,anchor,after,recover})=>{
    check(Number.isInteger(player)&&valid(player,1,count)&&typeof kind==='string'&&Object.hasOwn(effects,kind),'Проверь игрока и тип гранаты.');
    check(valid(at,0,600)&&valid(flight,0.1,15),'Проверь время броска и полёта.');
    used.set(player,(used.get(player)||0)+1);
    check(used.get(player)<=4,'У игрока может быть до четырёх гранат.');
    if(anchor!=null)check(Number.isInteger(anchor)&&valid(anchor,0,points.length-1),'Проверь точку броска.');
-   return {player,at,kind,flight,target:point(target),...(id!=null?{id:token(id)}:{}),...(after!=null?{after:token(after)}:{}),...(anchor!=null?{anchor}:{})};
+   if(recover!=null)check(valid(recover,0,10),'Проверь время смены оружия.');
+   return {player,at,kind,flight,target:point(target),...(recover?{recover}:{}),...(id!=null?{id:token(id)}:{}),...(after!=null?{after:token(after)}:{}),...(anchor!=null?{anchor}:{})};
   })};
  });
  check(total===roster,'Распредели всех игроков по линиям.');

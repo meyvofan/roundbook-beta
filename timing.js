@@ -64,7 +64,7 @@ function scheduleTracks(tracks){
  function departure(i,j){
   return resolve(i+':'+j,()=>{
    const p=tracks[i].points[j],shots=shapes[i].bound.get(j)||[];
-   return Math.max(Math.max(arrival(i,j),trigger(p[5]))+p[3],...shots.map(s=>release(s,i)));
+   return Math.max(Math.max(arrival(i,j),trigger(p[5]))+p[3],...shots.map(s=>release(s,i)+(s.recover||0)));
   });
  }
  for(const [i,t] of tracks.entries()){

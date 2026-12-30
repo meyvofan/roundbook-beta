@@ -10,7 +10,7 @@ function href(url,label){
 function roundInfo(e){
  if(!e.src)return '';
  const {label,event,fact,url,match}=e.src;
- return `<details class="pro"><summary>${icon('calls')} ${esc(label)}</summary><small>${esc(event)}</small><p>${esc(fact)}</p><p class="note">Здесь показана адаптация. Роли, маршруты и запасной план предложены Roundbook.</p><div class="refs">${href(url,match?'Разбор раунда':'Стратбук nades.ai')}${href(match,'Матч HLTV')}</div></details>`
+ return `<details class="pro"><summary>${icon('calls')} ${esc(label)}</summary><small>${esc(event)}</small><p>${esc(fact)}</p><p class="note">Здесь показана адаптация. Роли, маршруты и запасной план предложены Roundbook.</p><div class="refs">${href(url,match||url?.includes('curiosityskins.com/')?'Разбор раунда':'Стратбук nades.ai')}${href(match,'Матч HLTV')}</div></details>`
 }
 function lineupHTML(e){
  if(e.tab!=='nades'||!e.origin)return '';
@@ -54,8 +54,10 @@ document.addEventListener('click',ev=>{
 function cleanItem(v){
  if(!v||typeof v!=='object'||typeof v.map!=='string'||typeof v.tab!=='string'||!Object.hasOwn(maps,v.map)||!Object.hasOwn(tabs,v.tab)||!['T','CT'].includes(v.team)||!['A','B','M'].includes(v.site))throw Error('Проверь карту и сторону.');
  const {map,team,site,tab,id}=v;
- const original=defaults.find(x=>x.id===id);
- const template=defaults.find(x=>x.id===v.template);
+ const root=defaults.find(x=>x.id===id);
+ const original=(!v.tracks&&root?.legacy)||root;
+ const base=defaults.find(x=>x.id===v.template);
+ const template=base?.legacy||base;
  if(v.template&&(original||!template?.routes||template.map!==map||template.team!==team||template.site!==site||template.tab!==tab||tab!=='calls'||map==='anubis'))throw Error('Проверь схему раунда.');
  if(original&&(map!==original.map||team!==original.team||tab!==original.tab||site!==original.site))throw Error('Изменилась категория.');
  if(!original&&(!(typeof id==='string'&&id.startsWith([map,tab,team,'local-'].join('/')))||!/^local-[a-f0-9-]{10,50}$/.test(id.split('/')[3])||id.split('/').length!==4))throw Error('Ошибка идентификатора.');
@@ -114,9 +116,11 @@ function changeScope(){
 function rebuild(){
  const byId=new Map(defaults.map(e=>[e.id,e]));
  function overlay(v,shared){
-  const orig=byId.get(v.id);
+  const previous=byId.get(v.id);
+  const orig=(!v.tracks&&previous?.legacy)||previous;
   const e={heading:({calls:'План раунда',tips:'Как сыграть',positions:'Правила позиции',nades:'Как бросить'})[v.tab],...orig,...v,s:maps[v.map].sites[v.site==='M'?'A':v.site],custom:!shared,shared};
-  const template=defaults.find(x=>x.id===v.template);
+  const base=defaults.find(x=>x.id===v.template);
+  const template=base?.legacy||base;
   if(template)Object.assign(e,{routes:template.routes,legend:template.legend,fast:template.fast});
   if(!v.tracks&&orig?.tracks){delete e.tracks;delete e.roster;delete e.routes;delete e.counts;delete e.lanes;if(v.lanes)e.lanes=v.lanes;if(v.counts)e.counts=v.counts}
   if(e.tracks){
