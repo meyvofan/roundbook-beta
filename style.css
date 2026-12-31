@@ -474,3 +474,23 @@ dialog:has(.books){width:min(720px,95vw);max-height:90dvh;overflow-wrap:anywhere
 .personalFields input{height:auto}
 details .personalFields{margin-top:12px}
 @media(max-width:540px){.personalFilters{grid-template-columns:1fr 1fr}.personalFilters select:last-child{grid-column:1/-1}}
+
+.libraryTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.libraryTabs button{gap:4px;flex-wrap:wrap;min-width:0}
+.libraryTabs span{white-space:nowrap;color:var(--muted)}
+.libraryTabs [aria-pressed=true] span{color:var(--hi)}
+.groupGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px}
+.groupGrid button,.groupPick label{display:flex;align-items:center;gap:12px;padding:14px;text-align:left;background:#22262d;border-radius:10px;cursor:pointer}
+.groupGrid button{justify-content:space-between;font-weight:600}
+.groupGrid button:hover,.groupPick label:hover{background:#303640}
+.groupGrid b{color:var(--hi);background:var(--bg);border-radius:8px;padding:4px 9px}
+.groupGrid span,.groupPick span,.bookBar strong{overflow-wrap:anywhere;min-width:0}
+.groupPick{display:grid;gap:4px;max-height:42vh;overflow:auto}
+.groupPick input{accent-color:var(--hi);width:18px;height:18px;flex-shrink:0}
+.groupPick small{display:block;margin-top:3px}
+.groupPick label:has(:checked){box-shadow:inset 3px 0 var(--hi)}
+@media(max-width:720px){
+ .libraryTabs{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .libraryTabs button{grid-column:span 2;font-size:clamp(.7rem,3vw,.84rem);padding:10px 1px}
+ .libraryTabs button:nth-child(-n+2){grid-column:span 3}
+}

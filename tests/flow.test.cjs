@@ -419,3 +419,24 @@ test('Личные папки, теги и черновики · фильтры,
  assert.throws(()=>ctx.personalLabels({tags:['a'.repeat(33)]}),/тег/);
  assert.equal(JSON.stringify(ctx.readPersonalFields({folder:' ',tags:'',status:'ready'})),'{}');
 });
+
+test('Разделы библиотеки · счётчики, группы без меток и черновики',async()=>{
+ const a=app(),ctx=a.context,dialog=()=>a.find('#dialog').innerHTML;
+ ctx.openLibrary();
+ for(const name of ['Папки','Теги','Черновики'])assert.ok(dialog().includes(name));
+ const x={...a.cloneCard(a.current),title:'Идея',folder:'<Матч>',tags:['команда','игра'],draft:true};
+ const y={...a.cloneCard(a.current),title:'Готовый'};
+ await a.persist([x,y]);
+ ctx.openLibrary('folders');
+ assert.match(dialog(),/&lt;Матч&gt;/);assert.match(dialog(),/Без папки/);
+ ctx.openLibrary('tags');
+ assert.match(dialog(),/#игра/);assert.match(dialog(),/Без тегов/);
+ for(const [view,group] of [['folders','<Матч>'],['tags','команда'],['drafts',undefined]]){
+  ctx.openLibrary(view,'',{},group);
+  assert.match(a.find('#personalRows').innerHTML,/Идея/);
+  assert.doesNotMatch(a.find('#personalRows').innerHTML,/Готовый/);
+ }
+ ctx.openLibrary('folders','',{},'');
+ assert.match(a.find('#personalRows').innerHTML,/Готовый/);
+ assert.doesNotMatch(a.find('#personalRows').innerHTML,/Идея/);
+});

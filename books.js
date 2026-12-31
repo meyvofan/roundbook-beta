@@ -87,35 +87,94 @@ function bindBook(selector,fn){
 function bookGrid(list){
  return `<div class="bookGrid">${list.map(b=>`<button data-book="${b.id}">${bookSummary(b)}</button>`).join('')}</div>`;
 }
-function openLibrary(view='books',tab='',filters={}){
+function libraryGroups(mine,view){
+ const counts=new Map();
+ for(const e of mine){
+  const names=view==='folders'?[e.folder]:e.tags?.length?e.tags:[null];
+  for(const name of names)counts.set(name||'',(counts.get(name||'')||0)+1);
+ }
+ return [...counts].sort(([a],[b])=>a&&b?a.localeCompare(b,'ru'):Number(!a)-Number(!b));
+}
+function groupTitle(view,name){
+ return view==='folders'?name||'Без папки':name?'#'+name:'Без тегов';
+}
+function sectionHeader(view,mine,groups,group){
+ const folders=view==='folders',drafts=view==='drafts';
+ const action=folders?'Создать папку':drafts?'В черновики':'Добавить тег';
+ const hint=folders?'У каждого материала может быть одна папка. Чтобы переместить его, нажми на метки под карточкой.':drafts?'Чтобы завершить работу над черновиком, нажми на метки под карточкой и выбери «Готово».':'Назначь теги личным материалам. У одной карточки может быть несколько тегов.';
+ if(!mine.length)return `<div class="bookEmpty"><h3>${folders?'Папок пока нет':drafts?'Черновиков пока нет':'Тегов пока нет'}</h3><p>Сначала создай материал или добавь копию из общей библиотеки. Затем вернись сюда, чтобы ${folders?'создать папку':drafts?'перенести материал в черновики':'назначить тег'}.</p><button id="toItems" class="primary">Перейти к материалам</button></div>`;
+ const bar=`<div class="bookBar"><button class="primary" id="assignGroup">${icon('plus')} ${action}</button><button id="toItems">Все материалы</button></div>`;
+ if(drafts)return (mine.every(e=>e.draft)?'':bar)+`<p class="note">${hint}</p>`;
+ if(group!==undefined)return `<div class="bookBar"><button id="backGroups">← ${folders?'Все папки':'Все теги'}</button><strong>${esc(groupTitle(view,group))}</strong></div>`;
+ return bar+`<p class="note">${groups.some(([name])=>name)?(folders?"Открой папку, чтобы увидеть материалы.":"Выбери тег, чтобы увидеть материалы.") : hint}</p><div class="groupGrid">${groups.map(([name,count],i)=>`<button data-group="${i}"><span>${esc(groupTitle(view,name))}</span><b>${count}</b></button>`).join('')}</div>`;
+}
+function assignGroup(view,mine){
+ const folders=view==='folders',drafts=view==='drafts';
+ const pool=drafts?mine.filter(e=>!e.draft):mine;
+ const title=folders?'Создать папку':drafts?'Перенести в черновики':'Добавить тег';
+ bookModal(title,`<form id="assignForm">
+ ${drafts?'':`<div class="fields"><label>${folders?'Название папки':'Название тега'}<input id="groupName" required maxlength="${folders?48:32}" placeholder="${folders?'Например, Матч в пятницу':'Например, ретейк'}"></label></div>`}
+ <p class="note">${folders?'Выбранные материалы переместятся в эту папку. Если папка уже есть, они добавятся в неё.':drafts?'Выбери готовые материалы, которые хочешь доработать.':'Выбери материалы для нового тега. Остальные теги сохранятся.'}</p>
+ <div class="groupPick">${pool.map((e,i)=>`<label><input type="checkbox" name="member" value="${i}"><span>${esc(e.title)}<small>${maps[e.map].name} · ${e.team} · ${tabs[e.tab]}${e.folder?' · '+esc(e.folder):''}</small></span></label>`).join('')}</div>
+ <div class="bookBar"><button class="primary" type="submit">${drafts?'В черновики':folders?'Сохранить папку':'Добавить тег'}</button><button type="button" id="cancelGroup">Отмена</button></div></form>`);
+ bindBook('#cancelGroup',()=>openLibrary(view));
+ $('#assignForm').onsubmit=async ev=>{
+  ev.preventDefault();
+  try{
+   const name=drafts?'':$('#groupName').value.trim();
+   if(!drafts&&!name)throw Error('Введи название.');
+   const ids=new Set(new FormData(ev.currentTarget).getAll('member').map(i=>pool[i].id));
+   if(!ids.size)throw Error('Выбери хотя бы один материал.');
+   await persist(changes.map(e=>!ids.has(e.id)?e:drafts?{...e,draft:true}:folders?{...e,folder:name}:{...e,tags:[...(e.tags||[]),name]}));
+   openLibrary(view);
+  }catch(err){$('#bookError').textContent=err.message}
+ };
+}
+function openLibrary(view='books',tab='',filters={},group){
+
  if(managing)return library();
  const list=personal.books,mine=personalEntries.slice().reverse();
+ const folders=libraryGroups(mine,'folders'),tags=libraryGroups(mine,'tags'),drafts=mine.filter(e=>e.draft);
+ const sections=[['books','Стратбуки',list.length],['items','Материалы',mine.length],['folders','Папки',folders.filter(([n])=>n).length],['tags','Теги',tags.filter(([n])=>n).length],['drafts','Черновики',drafts.length]];
+ const groups=view==='folders'?folders:tags;
+ if(group!==undefined&&!groups.some(([name])=>name===group))group=undefined;
+ const section=view!=='books'&&view!=='items';
+ const pool=view==='drafts'?drafts:group===undefined?mine:mine.filter(e=>view==='folders'?(e.folder||'')===group:group?e.tags?.includes(group):!e.tags?.length);
+ const showRows=view==='items'||group!==undefined||view==='drafts'&&drafts.length>0;
  bookModal('Моя библиотека',`
- <div class="bookTabs"><button id="booksTab" aria-pressed="${view==='books'}">Стратбуки · ${list.length}</button><button id="itemsTab" aria-pressed="${view==='items'}">Материалы · ${mine.length}</button></div>
+ <div class="bookTabs libraryTabs">${sections.map(([key,title,count])=>`<button id="${key}Tab" aria-pressed="${view===key}">${title} <span>· ${count}</span></button>`).join('')}</div>
  ${view==='books'?`<div class="bookBar"><button class="primary" id="newBook">${icon('plus')} Создать стратбук</button><button id="pasteRound">Открыть по коду</button><label>Из файла<input type="file" id="bookFile" accept=".json" hidden></label></div>
  ${list.length?bookGrid(list):'<div class="bookEmpty"><h3>Собери план на матч</h3><p>Добавь тактики и гранаты из каталога или своих материалов. Отправь друзьям подборку вместе с ролями и таймингами.</p></div>'}`:
+ section?sectionHeader(view,mine,groups,group)+(showRows?searchControls()+'<div id="personalRows"></div>':''):
  `<div class="bookBar"><button class="primary" id="newItem">${icon('plus')} Создать материал</button><button id="catalogPick">Из общей библиотеки</button></div>
  ${searchControls(tab)}${personalFilters(mine)}<div id="personalRows"></div>`}
  <details class="backups"><summary>Резервная копия · данные в этом браузере</summary>
  <p class="note">JSON содержит все личные материалы и стратбуки. Чтобы отправить одну подборку, открой её и нажми «Поделиться».</p>
  <div class="bookBar"><button id="backup">Скачать JSON</button><label>Восстановить JSON<input hidden id="restore" type="file" accept=".json"></label></div><div id="importStatus" role="status"></div></details>`);
  backupControls();
- bindBook('#booksTab',()=>openLibrary());
- bindBook('#itemsTab',()=>openLibrary('items'));
- if(view==='items'){
+ for(const [key] of sections)bindBook('#'+key+'Tab',()=>openLibrary(key));
+ if(section){
+  bindBook('#toItems',()=>openLibrary('items'));
+  bindBook('#assignGroup',()=>assignGroup(view,mine));
+  bindBook('#backGroups',()=>openLibrary(view));
+  for(const b of dialog.querySelectorAll('[data-group]'))b.onclick=()=>openLibrary(view,'',{},groups[b.dataset.group][0]);
+  if(!showRows)return;
+ }
+ if(showRows){
   bindBook('#newItem',()=>newMaterial(tab));
   bindBook('#catalogPick',()=>pickCards(null,true));
-  const fields=['bookQuery','bookMap','bookTeam','bookType','filterFolder','filterTag','filterStatus'];
+  const fields=['bookQuery','bookMap','bookTeam','bookType'];
+  if(!section)fields.push('filterFolder','filterTag','filterStatus');
   const snapshot=()=>Object.fromEntries(fields.map(k=>[k,$('#'+k).value]));
   for(const k of fields)if(filters[k])$('#'+k).value=filters[k];
-  wireSearch(mine,filters.bookType||tab,rows=>{
+  wireSearch(pool,filters.bookType||tab,rows=>{
    const {filterFolder:f,filterTag:t,filterStatus:s}=snapshot();
    rows=rows.filter(e=>(!f||f===(e.folder?':'+e.folder:'none'))&&(!t||e.tags?.includes(t.slice(1)))&&(!s||!!e.draft===(s==='draft')));
    $('#personalRows').innerHTML=rows.map(libraryRow).join('')||(mine.length?'<div class="bookBar">Ничего не найдено. <button id="resetMaterials">Сбросить фильтры</button></div>':'<p class="note">Здесь пока нет материалов. Создай свой или добавь копию из общей библиотеки.</p>');
-   bindBook('#resetMaterials',()=>openLibrary('items'));
+   bindBook('#resetMaterials',()=>openLibrary(view,'',{},group));
    for(const b of dialog.querySelectorAll('[data-organize]'))b.onclick=()=>{
     const saved=snapshot(),scroll=dialog.scrollTop;
-    organizeMaterial(mine.find(e=>e.id===b.dataset.organize),()=>{openLibrary('items','',saved);dialog.scrollTop=scroll});
+    organizeMaterial(mine.find(e=>e.id===b.dataset.organize),()=>{openLibrary(view,'',saved,group);dialog.scrollTop=scroll});
    };
    for(const b of dialog.querySelectorAll('[data-send]'))b.onclick=()=>shareCard(mine.find(e=>e.id===b.dataset.send));
    for(const b of dialog.querySelectorAll('[data-addbook]'))b.onclick=()=>chooseBook(mine.find(e=>e.id===b.dataset.addbook));
