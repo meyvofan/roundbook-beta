@@ -28,7 +28,7 @@ function collectCards(selected,sharing){
   if(copy.links)copy.links=copy.links.map(k=>visit(entries.find(n=>n.tab==='nades'&&n.map===e.map&&n.team===e.team&&(n.ref||n.id)===k)));
   if(!sharing){
    copy.sourceId=e.id;
-   const same=changes.find(x=>x.sourceId===e.id&&JSON.stringify({...x,id:copy.id})===JSON.stringify(copy));
+   const same=changes.find(({folder,tags,draft,...x})=>x.sourceId===e.id&&JSON.stringify({...x,id:copy.id})===JSON.stringify(copy));
    if(same){copies.set(e.id,same.id);return same.id}
   }
   copies.set(e.id,copy.id);
@@ -87,7 +87,7 @@ function bindBook(selector,fn){
 function bookGrid(list){
  return `<div class="bookGrid">${list.map(b=>`<button data-book="${b.id}">${bookSummary(b)}</button>`).join('')}</div>`;
 }
-function openLibrary(view='books',tab=''){
+function openLibrary(view='books',tab='',filters={}){
  if(managing)return library();
  const list=personal.books,mine=personalEntries.slice().reverse();
  bookModal('Моя библиотека',`
@@ -95,7 +95,7 @@ function openLibrary(view='books',tab=''){
  ${view==='books'?`<div class="bookBar"><button class="primary" id="newBook">${icon('plus')} Создать стратбук</button><button id="pasteRound">Открыть по коду</button><label>Из файла<input type="file" id="bookFile" accept=".json" hidden></label></div>
  ${list.length?bookGrid(list):'<div class="bookEmpty"><h3>Собери план на матч</h3><p>Добавь тактики и гранаты из каталога или своих материалов. Отправь друзьям подборку вместе с ролями и таймингами.</p></div>'}`:
  `<div class="bookBar"><button class="primary" id="newItem">${icon('plus')} Создать материал</button><button id="catalogPick">Из общей библиотеки</button></div>
- ${searchControls(tab)}<div id="personalRows"></div>`}
+ ${searchControls(tab)}${personalFilters(mine)}<div id="personalRows"></div>`}
  <details class="backups"><summary>Резервная копия · данные в этом браузере</summary>
  <p class="note">JSON содержит все личные материалы и стратбуки. Чтобы отправить одну подборку, открой её и нажми «Поделиться».</p>
  <div class="bookBar"><button id="backup">Скачать JSON</button><label>Восстановить JSON<input hidden id="restore" type="file" accept=".json"></label></div><div id="importStatus" role="status"></div></details>`);
@@ -105,11 +105,22 @@ function openLibrary(view='books',tab=''){
  if(view==='items'){
   bindBook('#newItem',()=>newMaterial(tab));
   bindBook('#catalogPick',()=>pickCards(null,true));
-  wireSearch(mine,tab,rows=>{
-   $('#personalRows').innerHTML=rows.map(libraryRow).join('')||'<p class="note">Здесь пока нет материалов. Создай свой или добавь копию из общей библиотеки.</p>';
+  const fields=['bookQuery','bookMap','bookTeam','bookType','filterFolder','filterTag','filterStatus'];
+  const snapshot=()=>Object.fromEntries(fields.map(k=>[k,$('#'+k).value]));
+  for(const k of fields)if(filters[k])$('#'+k).value=filters[k];
+  wireSearch(mine,filters.bookType||tab,rows=>{
+   const {filterFolder:f,filterTag:t,filterStatus:s}=snapshot();
+   rows=rows.filter(e=>(!f||f===(e.folder?':'+e.folder:'none'))&&(!t||e.tags?.includes(t.slice(1)))&&(!s||!!e.draft===(s==='draft')));
+   $('#personalRows').innerHTML=rows.map(libraryRow).join('')||(mine.length?'<div class="bookBar">Ничего не найдено. <button id="resetMaterials">Сбросить фильтры</button></div>':'<p class="note">Здесь пока нет материалов. Создай свой или добавь копию из общей библиотеки.</p>');
+   bindBook('#resetMaterials',()=>openLibrary('items'));
+   for(const b of dialog.querySelectorAll('[data-organize]'))b.onclick=()=>{
+    const saved=snapshot(),scroll=dialog.scrollTop;
+    organizeMaterial(mine.find(e=>e.id===b.dataset.organize),()=>{openLibrary('items','',saved);dialog.scrollTop=scroll});
+   };
    for(const b of dialog.querySelectorAll('[data-send]'))b.onclick=()=>shareCard(mine.find(e=>e.id===b.dataset.send));
    for(const b of dialog.querySelectorAll('[data-addbook]'))b.onclick=()=>chooseBook(mine.find(e=>e.id===b.dataset.addbook));
   });
+  for(const k of fields.slice(4))$('#'+k).onchange=$('#bookQuery').oninput;
   return;
  }
  for(const b of dialog.querySelectorAll('[data-book]'))b.onclick=()=>{
@@ -128,8 +139,37 @@ function openLibrary(view='books',tab=''){
   e.target.value='';
  };
 }
+function personalFilters(mine){
+ const options=values=>[...new Set(values)].sort((a,b)=>a.localeCompare(b,'ru')).map(x=>`<option value=":${esc(x)}">${esc(x)}</option>`).join('');
+ return `<div class="bookSearch personalFilters">
+ <select id="filterFolder" aria-label="Папка"><option value="">Все папки</option><option value="none">Без папки</option>${options(mine.map(e=>e.folder).filter(Boolean))}</select>
+ <select id="filterTag" aria-label="Тег"><option value="">Все теги</option>${options(mine.flatMap(e=>e.tags||[]))}</select>
+ <select id="filterStatus" aria-label="Статус"><option value="">Все статусы</option><option value="draft">Черновики · ${mine.filter(e=>e.draft).length}</option><option value="ready">Готовые</option></select></div>`;
+}
+function organizeMaterial(e,back){
+ bookModal('Папка, теги и статус',`<h3>${esc(e.title)}</h3>
+ <form id="organizeForm">${personalFields(e)}
+ <p class="note">Выбери папку или введи новое название. Чтобы убрать материал из папки, очисти поле. Папка, теги и статус видны только тебе.</p>
+ <div class="bookBar"><button type="submit" class="primary">Сохранить</button><button type="button" id="cancelLabels">Отмена</button></div></form>`);
+ bindBook('#cancelLabels',back);
+ $('#organizeForm').onsubmit=async ev=>{
+  ev.preventDefault();
+  try{
+   const labels=readPersonalFields(Object.fromEntries(new FormData(ev.currentTarget)));
+   await persist(changes.map(item=>{
+    if(item.id!==e.id)return item;
+    const {folder,tags,draft,...card}=item;
+    return {...card,...labels};
+   }));
+   back();
+   notice('Сохранено');
+  }catch(err){$('#bookError').textContent=err.message}
+ };
+}
 function libraryRow(e){
- return `<div class="bookRow">${itemHTML(e,true)}<button data-addbook="${e.id}" aria-label="В стратбук" title="В стратбук">${icon('plus')}</button><button data-send="${e.id}" title="Поделиться" aria-label="Поделиться">${icon('link')}</button></div>`;
+ const labels=[e.draft?'<strong>Черновик</strong>':'',e.folder?`<span>${esc(e.folder)}</span>`:'',...(e.tags||[]).map(t=>`<span>#${esc(t)}</span>`)].join('');
+ return `<div class="materialRow"><div class="bookRow">${itemHTML(e,true)}<button data-addbook="${e.id}" aria-label="В стратбук" title="В стратбук">${icon('plus')}</button><button data-send="${e.id}" title="Поделиться" aria-label="Поделиться">${icon('link')}</button></div>
+ <button class="materialLabels" data-organize="${e.id}" title="Папка, теги и статус">${labels||'<span>Папка, теги и статус</span>'}${icon('edit')}</button></div>`;
 }
 function bookOptions(dict,key){
  return Object.entries(dict).map(([k,v])=>`<option value="${k}" ${k===key?'selected':''}>${v.name||v}</option>`).join('');
@@ -144,13 +184,13 @@ function newMaterial(tab){
  });
 }
 function searchControls(tab=''){
- return `<div class="bookSearch"><input type="search" id="bookQuery" placeholder="Поиск по названию или закупке" aria-label="Поиск материалов"><select id="bookMap" aria-label="Карта"><option value="">Все карты</option>${bookOptions(maps)}</select><select id="bookTeam" aria-label="Сторона"><option value="">Сторона</option><option>T</option><option>CT</option></select><select id="bookType" aria-label="Тип"><option value="">Все типы</option>${bookOptions(tabs,tab)}</select></div>`;
+ return `<div class="bookSearch"><input type="search" id="bookQuery" placeholder="Поиск материалов" aria-label="Поиск материалов"><select id="bookMap" aria-label="Карта"><option value="">Все карты</option>${bookOptions(maps)}</select><select id="bookTeam" aria-label="Сторона"><option value="">Сторона</option><option>T</option><option>CT</option></select><select id="bookType" aria-label="Тип"><option value="">Все типы</option>${bookOptions(tabs,tab)}</select></div>`;
 }
 function wireSearch(pool,tab,paint){
  const q=$('#bookQuery'),m=$('#bookMap'),t=$('#bookTeam'),type=$('#bookType');
  function update(){
   const words=(q.value||'').trim().toLowerCase().split(/\s+/);
-  paint(pool.filter(e=>(!m.value||e.map===m.value)&&(!t.value||e.team===t.value)&&(!type.value||e.tab===type.value)&&words.every(w=>[e.title,e.tag,gameTerm(e.tag),e.team,e.site,maps[e.map].name,e.voice,...(e.roles||[])].join(' ').toLowerCase().includes(w))));
+  paint(pool.filter(e=>(!m.value||e.map===m.value)&&(!t.value||e.team===t.value)&&(!type.value||e.tab===type.value)&&words.every(w=>[e.title,e.tag,gameTerm(e.tag),e.team,e.site,maps[e.map].name,e.voice,e.folder,...(e.tags||[]),...(e.roles||[])].join(' ').toLowerCase().includes(w))));
  }
  type.value=tab;
  q.oninput=m.onchange=t.onchange=type.onchange=update;

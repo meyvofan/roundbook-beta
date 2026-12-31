@@ -387,3 +387,35 @@ test('Панель · права, личные данные, конфликт в
  assert.equal(b.all().find(e=>e.id===edited.id).title,edited.title);
  assert.equal(b.mine().length,0);
 });
+
+test('Личные папки, теги и черновики · фильтры, JSON и приватность при обмене',async()=>{
+ const a=app(),ctx=a.context;
+ const x=a.cloneCard(a.current),y=a.cloneCard(a.current);
+ x.title='Первый';y.title='Второй';
+ Object.assign(x,ctx.readPersonalFields({folder:'  Матч <1> ',tags:'Ретейк, ретейк, , тест',status:'draft'}));
+ await a.persist([x,y]);
+ await a.loadCards();a.myRounds();
+ const html=()=>a.find('#personalRows').innerHTML;
+ assert.match(html(),/Матч &lt;1&gt;/);
+ assert.match(html(),/Черновик/);
+ for(const [k,v] of [['filterFolder',':Матч <1>'],['filterTag',':ретейк'],['filterStatus','draft']]){
+  const el=a.find('#'+k);
+  el.value=v;el.onchange();
+  assert.match(html(),/Первый/);assert.doesNotMatch(html(),/Второй/);
+  el.value='';
+ }
+ a.find('#bookQuery').value='ретейк';a.find('#bookQuery').oninput();
+ assert.doesNotMatch(html(),/Второй/);
+ const restored=app();restored.context.library();
+ const json=JSON.stringify({format:'roundbook-2',items:a.mine()});
+ await restored.find('#restore').onchange({target:{files:[{size:json.length,text:async()=>json}]}});
+ await restored.find('#merge').onclick();
+ const item=restored.mine()[0];
+ assert.equal(item.folder,'Матч <1>');assert.equal(item.draft,true);
+ assert.deepEqual(Array.from(item.tags),['ретейк','тест']);
+ for(const shared of [ctx.makePacket(x,a.all()),ctx.makeBook({title:'Игра',note:'',ids:[x.id]})]){
+  assert.doesNotMatch(JSON.stringify(shared),/"(folder|tags|draft)":/);
+ }
+ assert.throws(()=>ctx.personalLabels({tags:['a'.repeat(33)]}),/тег/);
+ assert.equal(JSON.stringify(ctx.readPersonalFields({folder:' ',tags:'',status:'ready'})),'{}');
+});

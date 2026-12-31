@@ -125,8 +125,35 @@ function changeScope(){
  filterBy='';rebuild();render();
  notice(managing?'Режим администратора · личные правки скрыты':'Режим личных материалов');
 }
+function personalLabels(v){
+ const result={};
+ if(v.folder!=null){
+  if(typeof v.folder!=='string'||v.folder.length>48)throw Error('Название папки — до 48 символов.');
+  if(v.folder.trim())result.folder=v.folder.trim();
+ }
+ if(v.tags!=null){
+  if(!Array.isArray(v.tags)||v.tags.some(t=>typeof t!=='string'||t.includes(',')||t.trim().length>32))throw Error('Каждый тег — до 32 символов.');
+  const tags=[...new Set(v.tags.map(t=>t.trim().toLowerCase()).filter(Boolean))];
+  if(tags.length>12)throw Error('Можно указать до 12 тегов.');
+  if(tags.length)result.tags=tags;
+ }
+ if(v.draft===true)result.draft=true;
+ return result;
+}
+function personalFields(e={}){
+ const folders=[...new Set(personalEntries.map(x=>x.folder).filter(Boolean))].sort();
+ return `<div class="fields personalFields">
+ <div class="pair"><label>Папка<input name="folder" list="folderNames" maxlength="48" placeholder="Без папки" value="${esc(e.folder)}" autocomplete="off"></label>
+ <label>Статус<select name="status"><option value="ready">Готово</option><option value="draft" ${e.draft?'selected':''}>Черновик</option></select></label></div>
+ <datalist id="folderNames">${folders.map(f=>`<option value="${esc(f)}"></option>`).join('')}</datalist>
+ <label>Теги через запятую<input name="tags" placeholder="Например, клатч, ретейк" value="${esc(e.tags?.join(', '))}"></label>
+ </div>`;
+}
+function readPersonalFields(data){
+ return personalLabels({folder:data.folder,tags:(data.tags||'').split(','),draft:data.status==='draft'});
+}
 function cleanPersonal(v){
- const item=cleanItem(v);
+ const item=Object.assign(cleanItem(v),personalLabels(v));
  const source=v.sourceId;
  if(typeof source==='string'&&source!==item.id&&source.startsWith([item.map,item.tab,item.team,''].join('/'))&&
     (defaults.some(x=>x.id===source)||/\/local-[a-f0-9-]{10,50}$/.test(source)&&source.split('/').length===4)){
@@ -320,6 +347,7 @@ function editItem(old,context=old||current){
  ${listField('steps','Шаги','Добавить шаг')}
  ${call?listField('roles','Роли','Добавить роль')+block('plan','План Б',old?.plan):''}
  ${nade?field('from','Откуда бросать',old?.from,false,100)+field('technique','Техника и движение',old?.technique,true,120)+field('flight','Время полёта в секундах',old?.flight,false,8):''}
+ ${managing?'':`<details class="choose"><summary>Папка, теги и статус${old?.draft?' · Черновик':''}</summary>${personalFields(old||{})}</details>`}
  ${field('url','Ссылка на видео или источник · https',old?.url,false,900,'url')}
  </div><div class="fields">
  <div id="legacySketch" class="fields">
@@ -420,6 +448,7 @@ function editItem(old,context=old||current){
   else if(readTracks)Object.assign(v,readTracks());
   else{v.marks=pins;v.legend=d.legend.split(',')}
   try{
+   if(!managing)Object.assign(v,readPersonalFields(d));
    const next=managing?cleanItem(v):predefined?separatePersonal([v])[0]:cleanPersonal({...v,sourceId:old?.sourceId});
    await persist([...changes.filter(x=>x.id!==next.id),next]);
    go(entries.find(x=>x.id===next.id),workspace?.ids.has(next.id)?workspace:null);notice(managing?(cloud?'Опубликовано для всех':'В черновиках · открой «Публикация»'):'Сохранено');

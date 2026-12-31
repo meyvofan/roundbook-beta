@@ -460,3 +460,17 @@ dialog:has(.books){width:min(720px,95vw);max-height:90dvh;overflow-wrap:anywhere
 .throwFrom b{display:block;color:var(--cyan);font-size:.77rem}
 .flightNote{font-size:.76rem;color:var(--muted);text-align:center;padding:0 6px 10px}
 #board:has(#flightFrame) .controls output{white-space:nowrap;min-width:78px;text-align:right}
+
+.personalFilters{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:-6px}
+.materialRow{border-bottom:1px solid var(--line);padding-bottom:9px}
+.materialRow .bookRow{border:0}
+.materialLabels{display:flex;align-items:center;gap:6px;flex-wrap:wrap;text-align:left;color:var(--muted);font-size:.8rem;padding:3px 8px;max-width:100%;overflow-wrap:anywhere}
+.materialLabels span,.materialLabels strong{padding:4px 8px;border-radius:6px;background:#252930}
+.materialLabels strong{color:#ffcb78;background:#392f21}
+.materialLabels:hover,.materialLabels:focus-visible{color:var(--cyan)}
+.materialLabels svg{width:14px;height:14px}
+.personalFields .pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.personalFields label{display:block;margin:0;min-width:0}
+.personalFields input{height:auto}
+details .personalFields{margin-top:12px}
+@media(max-width:540px){.personalFilters{grid-template-columns:1fr 1fr}.personalFilters select:last-child{grid-column:1/-1}}
