@@ -494,3 +494,24 @@ details .personalFields{margin-top:12px}
  .libraryTabs button{grid-column:span 2;font-size:clamp(.7rem,3vw,.84rem);padding:10px 1px}
  .libraryTabs button:nth-child(-n+2){grid-column:span 3}
 }
+
+.accountBar span{margin-right:auto;overflow-wrap:anywhere;min-width:0;color:var(--muted);font-size:.85rem}
+.accountBar button{color:var(--cyan)}
+
+.profileButton{display:flex;align-items:center;gap:7px;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:10px;font-size:.88rem}
+.profileButton svg{width:19px;height:19px}
+.profileButton span{max-width:112px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profileButton:hover,.profileButton:focus-visible,.profilePanel [role=status]{color:var(--hi)}
+dialog:has(.profilePanel){max-width:min(94vw,540px)}
+.profileHero{display:flex;align-items:center;gap:16px;margin:18px 0 22px;overflow-wrap:anywhere}
+.profileHero>span{display:grid;place-items:center;flex:none;width:58px;height:58px;background:var(--hi);color:var(--bg);border-radius:50%;font-size:1.55rem;font-weight:800}
+.profileHero h3{margin:0 0 4px;font-size:1.3rem}
+.profileHero small{display:block;margin-top:5px}
+.profilePanel .fields{gap:7px}
+.profilePanel .bookBar{margin:10px 0 16px}
+.profileStats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:16px 0;margin-bottom:16px;border-block:1px solid var(--line)}
+.profileStats strong{display:block;font-size:1.35rem}
+.profilePanel #exitAccount{margin-left:auto}
+@media(max-width:1320px){.profileButton span{display:none}.profileButton{min-height:36px;padding:0 8px}}
+@media(max-width:480px){.top .brand:has(~.tools .profileButton){font-size:0}.profileStats{grid-template-columns:1fr 1fr}.profilePanel #exitAccount{margin-left:0}}
+@media(max-width:365px){.top .tools{gap:3px}.tools .profileButton{padding:0 5px}}

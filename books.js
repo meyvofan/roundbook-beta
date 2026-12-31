@@ -142,16 +142,17 @@ function openLibrary(view='books',tab='',filters={},group){
  const pool=view==='drafts'?drafts:group===undefined?mine:mine.filter(e=>view==='folders'?(e.folder||'')===group:group?e.tags?.includes(group):!e.tags?.length);
  const showRows=view==='items'||group!==undefined||view==='drafts'&&drafts.length>0;
  bookModal('Моя библиотека',`
+ ${accountBar()}
  <div class="bookTabs libraryTabs">${sections.map(([key,title,count])=>`<button id="${key}Tab" aria-pressed="${view===key}">${title} <span>· ${count}</span></button>`).join('')}</div>
  ${view==='books'?`<div class="bookBar"><button class="primary" id="newBook">${icon('plus')} Создать стратбук</button><button id="pasteRound">Открыть по коду</button><label>Из файла<input type="file" id="bookFile" accept=".json" hidden></label></div>
  ${list.length?bookGrid(list):'<div class="bookEmpty"><h3>Собери план на матч</h3><p>Добавь тактики и гранаты из каталога или своих материалов. Отправь друзьям подборку вместе с ролями и таймингами.</p></div>'}`:
  section?sectionHeader(view,mine,groups,group)+(showRows?searchControls()+'<div id="personalRows"></div>':''):
  `<div class="bookBar"><button class="primary" id="newItem">${icon('plus')} Создать материал</button><button id="catalogPick">Из общей библиотеки</button></div>
  ${searchControls(tab)}${personalFilters(mine)}<div id="personalRows"></div>`}
- <details class="backups"><summary>Резервная копия · данные в этом браузере</summary>
+ <details class="backups"><summary>Резервная копия · ${activeAccount?'данные аккаунта':'данные в этом браузере'}</summary>
  <p class="note">JSON содержит все личные материалы и стратбуки. Чтобы отправить одну подборку, открой её и нажми «Поделиться».</p>
  <div class="bookBar"><button id="backup">Скачать JSON</button><label>Восстановить JSON<input hidden id="restore" type="file" accept=".json"></label></div><div id="importStatus" role="status"></div></details>`);
- backupControls();
+ backupControls();bindAccount();
  for(const [key] of sections)bindBook('#'+key+'Tab',()=>openLibrary(key));
  if(section){
   bindBook('#toItems',()=>openLibrary('items'));

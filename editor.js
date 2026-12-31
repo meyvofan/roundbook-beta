@@ -42,7 +42,7 @@ function extrasHTML(e){
  }
  if(e.url&&!(e.origin&&e.tab==='nades'))out+=href(e.url,'Мой материал');
  if(managing)out+='<small class="note">Общая база · режим администратора</small>';
- if(e.custom)out+='<small class="note">Личная версия · '+(cloud?'в аккаунте':'в этом браузере')+'</small>';
+ if(e.custom)out+='<small class="note">Личная версия · '+(cloud||activeAccount?'в аккаунте':'в этом браузере')+'</small>';
  return out
 }
 function filtersHTML(){
@@ -109,13 +109,14 @@ function cleanItem(v){
    typeof id==='string'&&id.startsWith(map+'/nades/'+team+'/local-')&&/^local-[0-9a-f-]{10,50}$/.test(id.split('/').at(-1))&&id.split('/').length===4))].slice(0,40);
  return e
 }
+let activeAccount=null;
 let role=cloud?'guest':'offline',managing=false;
 let personal={revision:0,items:[],books:[]},catalog={revision:0,items:[]};
 function canEdit(){return ready&&role!=='guest'}
 function accountTools(){
  if(managing&&!cloud)return '<button class="auth" data-action="admin">Публикация · '+publisher.count()+'</button>';
  if(!ready)return cloud?'<button class="auth" data-action="retry">Обновить</button>':'';
- return '<button class="auth" data-action="library" title="Мои раунды и материалы">Моя библиотека</button>';
+ return '<button class="auth" data-action="library" title="Мои раунды и материалы">Моя библиотека</button>'+(cloud||managing?'':profileHeader());
 
 
 }
@@ -203,7 +204,7 @@ function migratePersonal(){
  if(!personal.items.some(v=>defaults.some(x=>x.id===v.id)||catalog.items.some(x=>x.id===v.id)))return;
  const previous=personal.items,items=separatePersonal(previous);
  personal.items=items;
- if(!cloud){
+ if(!cloud&&!activeAccount){
   pendingBackup=true;
   const books=remapBooks(personal.books,previous,items);
   personal.books=books;
@@ -246,6 +247,7 @@ function rebuild(){
  changes=source.items;revision=source.revision;
 }
 async function loadCards(){
+ if(activeAccount)return;
  try{
   let data;
   if(cloud){
@@ -270,7 +272,7 @@ async function loadCards(){
   if(!cloud)publisher.init();
  }catch{ready=false;render();notice('Не удалось загрузить правки. Обнови страницу.')}
 }
-async function persist(items,books=personal.books){
+async function persist(items,books=personal.books,favorites=fav){
  if(!canEdit()||busy||managing&&role!=='admin')throw Error('Проверь вход в аккаунт и обнови страницу.');
  if(items.length>300)throw Error('В этом разделе можно хранить до 300 правок.');
  if(managing&&!cloud){publisher.stage(items);return}
@@ -279,7 +281,10 @@ async function persist(items,books=personal.books){
   const next=managing?items.map(cleanItem):separatePersonal(items);
   const value={revision:revision+1,items:next};
   if(!managing)value.books=cleanBooks(books,next);
-  if(cloud){
+  if(activeAccount){
+   if(managing)throw Error('Сначала выйди из личного аккаунта.');
+   await activeAccount.api.save({format:'roundbook-account-1',items:next,books:value.books,favorites:[...favorites]},revision);
+  }else if(cloud){
    const r=await fetch(managing?'/api/catalog':'/api/cards',{method:'PUT',headers:{'Content-Type':'application/json','X-Roundbook':'edit'},body:JSON.stringify({revision,items:next})});
    if(r.status===409)throw Error('Есть более свежие правки. Обнови страницу перед сохранением.');
    if(r.status===401||r.status===403)throw Error('Недостаточно прав. Проверь вход в аккаунт.');
@@ -338,7 +343,7 @@ function editItem(old,context=old||current){
  const buys=[...new Set(['Полный закуп','Форс-бай','Эко','Полуэко','Пистолетный раунд','Бонусный раунд',startingTag])];
  const area=predefined||old?.template?'<strong>Участок '+site+'</strong>':select('site','Участок',[['A','A'],['B','B'],['M','Мид']],site);
  modal(label,`<form id="editForm">
- <p class="note">${maps[map].name} · ${team} · ${tabs[tab]} · ${managing?(cloud?'Общая база · увидят все посетители':'Черновик общего каталога · публикация отдельной кнопкой'):cloud?'Личная версия · только для тебя':'На этом устройстве'}</p>
+ <p class="note">${maps[map].name} · ${team} · ${tabs[tab]} · ${managing?(cloud?'Общая база · увидят все посетители':'Черновик общего каталога · публикация отдельной кнопкой'):cloud||activeAccount?'Личная версия · в аккаунте':'На этом устройстве'}</p>
  ${call?'<button type="button" class="new" id="advanced">Маршруты, скорость и гранаты</button><section id="tactics" hidden></section>':''}
  <div class="columns"><div class="fields">
  ${field('title','Название',old?.title,true,80)}

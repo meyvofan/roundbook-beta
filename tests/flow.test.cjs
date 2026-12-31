@@ -1,5 +1,5 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
-const src=['maps.js','lineups.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','setplays.js','plays.js','tactics.js','editor.js','admin.js','books.js','review.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
+const src=['maps.js','lineups.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','setplays.js','plays.js','tactics.js','editor.js','admin.js','books.js','accounts.js','review.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
 function app(){
  const nodes={},store=new Map();
  function find(k){if(k.startsWith('meta'))return null;return nodes[k]??={innerHTML:'',classList:{toggle(){},contains(){return false}},style:{setProperty(){}},querySelector(){return null},querySelectorAll(){return []},showModal(){this.open=true},close(){this.open=false},setAttribute(){}}}
@@ -439,4 +439,146 @@ test('Разделы библиотеки · счётчики, группы бе
  ctx.openLibrary('folders','',{},'');
  assert.match(a.find('#personalRows').innerHTML,/Готовый/);
  assert.doesNotMatch(a.find('#personalRows').innerHTML,/Идея/);
+});
+
+test('Supabase · вход, перенос только с согласием, две версии и выход',async()=>{
+ const a=app(),card={...a.cloneCard(a.current),folder:'Матч',tags:['эко'],draft:true};
+ const book={id:crypto.randomUUID(),title:'Игры',note:'',ids:[card.id]};
+ await a.persist([card],[book]);
+ vm.runInContext('fav.add(personal.items[0].id)',a.context);
+ const before=JSON.stringify([...a.store]);
+ let row=null,codeSent=false;
+ const client={
+  auth:{
+   async signInWithOtp({email,options}){codeSent=email==='me@example.org'&&options.emailRedirectTo==='https://example.test/';return {}},
+   async exchangeCodeForSession(code){return codeSent&&code==='valid'?{data:{user:{id:'me',email:'me@example.org'}}}:{error:true}},
+   async signOut({scope}){assert.equal(scope,'local');return {}}
+  },
+  from(table){
+   assert.equal(table,'roundbook_libraries');
+   let insert,update;
+   const filters={};
+   return {
+    select(){return this},eq(k,v){filters[k]=v;return this},
+    insert(value){insert=value;return this},update(value){update=value;return this},
+    async maybeSingle(){
+     if(insert){
+      assert.equal(insert.owner_id,'me');
+      if(row)return {error:{code:'23505'}};
+      row={...insert,revision:1};
+     }else{
+      assert.equal(filters.owner_id,'me');
+      if(update){
+       if(filters.revision!==row.revision)return {data:null};
+       row={...row,...update};
+      }
+     }
+     return {data:structuredClone(row)};
+    }
+   };
+  }
+ };
+ const first=a.context.roundbookAccount(client),second=a.context.roundbookAccount(client);
+ await assert.rejects(first.load(),/войди/);
+ await first.requestLink('me@example.org','https://example.test/');
+ await assert.rejects(first.exchangeLink('expired'),/ссылку/);
+ for(const account of [first,second]){
+  assert.equal(await account.exchangeLink('valid'),'me@example.org');
+  assert.equal(await account.load(),null);
+ }
+ await assert.rejects(first.importGuest(),/Подтверди/);
+ assert.equal(row,null);
+ await first.importGuest({confirmed:true});
+ await assert.rejects(second.importGuest({confirmed:true}),/другом устройстве/);
+ const {library,revision}=await second.load();
+ assert.equal(library.books[0].ids[0],card.id);
+ assert.equal(library.items[0].draft,true);
+ assert.equal(library.items[0].tags[0],'эко');
+ assert.equal(library.favorites[0],card.id);
+ await assert.rejects(second.importGuest({confirmed:true}),/пустой аккаунт/);
+ library.items[0].folder='Новая';
+ await second.save(library,revision);
+ await assert.rejects(first.save(library,1),/другом устройстве/);
+ assert.equal((await first.load()).library.items[0].folder,'Новая');
+ await first.signOut();
+ await assert.rejects(first.load(),/войди/);
+ assert.equal(JSON.stringify([...a.store]),before);
+});
+
+test('Аккаунт · сохранение материалов и избранного не меняет гостевое хранилище',async()=>{
+ const a=app(),local=a.cloneCard(a.current),remote=a.cloneCard(a.current);
+ await a.persist([local]);
+ const guest=a.store.get('roundbook-personal-2');
+ const saved=[];
+ const account={email:'test@example.org',api:{save:async(data,rev)=>{saved.push({data,rev});return rev+1}}};
+ a.context.showAccountLibrary(account,{revision:5,library:{items:[remote],books:[],favorites:[remote.id]}});
+ assert.equal(a.mine()[0].id,remote.id);
+ assert.match(a.find('#dialog').innerHTML,/test@example.org/);
+ await a.persist([{...remote,folder:'Планы'}]);
+ assert.equal(saved[0].rev,5);
+ assert.equal(saved[0].data.items[0].folder,'Планы');
+ assert.equal(saved[0].data.favorites[0],remote.id);
+ account.api.save=async()=>{throw Error('Конфликт версий')};
+ await assert.rejects(a.persist([]),/Конфликт/);
+ assert.equal(a.mine().length,1);
+ assert.equal(a.store.get('roundbook-personal-2'),guest);
+});
+
+test('Supabase SDK · переход из письма в другую вкладку, сеанс остаётся в памяти',async()=>{
+ const sdk=vm.runInThisContext('(function(){'+fs.readFileSync('vendor/supabase-2.121.0.js','utf8')+';return supabase})()');
+ const a=app(),storage=a.context.localStorage;
+ storage.removeItem=k=>a.store.delete(k);
+ const pending=[];
+ async function fakeFetch(url,options){
+  pending.push(new URL(url).pathname);
+  const body=JSON.parse(options.body);
+  if(url.includes('/otp')){
+   assert.ok(body.code_challenge);
+   assert.equal(new URL(url).searchParams.get('redirect_to').split('?')[0],'https://example.test/');
+   return Response.json({});
+  }
+  assert.ok(url.includes('/token?grant_type=pkce'));
+  assert.ok(body.code_verifier);
+  assert.equal(body.auth_code,'test-link');
+  return Response.json({access_token:'test-session',refresh_token:'test-refresh',expires_in:3600,token_type:'bearer',user:{id:'me',email:'me@example.org'}});
+ }
+ function tab(){
+  const client=sdk.createClient('https://example.supabase.co','test',{global:{fetch:fakeFetch},auth:{
+   flowType:'pkce',storageKey:'roundbook-auth-31',storage:a.context.accountStorage(storage),
+   autoRefreshToken:false,detectSessionInUrl:false,persistSession:true
+  }});
+  return a.context.roundbookAccount(client);
+ }
+ await tab().requestLink('me@example.org','https://example.test/');
+ assert.equal(await tab().exchangeLink('test-link'),'me@example.org');
+ assert.deepEqual(pending,['/auth/v1/otp','/auth/v1/token']);
+ assert.doesNotMatch(JSON.stringify([...a.store]),/test-session|test-refresh/);
+});
+
+test('Личный кабинет · никнейм, дата регистрации, проверка владельца и выход',async()=>{
+ const a=app(),ctx=a.context;
+ const user={id:'owner',email:'player@example.org',created_at:'2026-04-15T10:00:00Z',user_metadata:{nickname:'<invalid>'}};
+ let writes=0,logout=false;
+ const api=ctx.roundbookAccount({auth:{
+  async exchangeCodeForSession(){return {data:{user}}},
+  async updateUser({data}){writes++;user.user_metadata=data;return {data:{user}}},
+  async signOut({scope}){logout=scope==='local';return {}}
+ }});
+ await assert.rejects(api.rename('Test'),/в аккаунт/);
+ await api.exchangeLink('link');
+ assert.equal(api.profile().nickname,'');
+ assert.match(api.profile().joined,/2026/);
+ for(const invalid of [' ', 'X','<b>Игрок','a'.repeat(25)])await assert.rejects(api.rename(invalid),/Никнейм/);
+ assert.equal(writes,0);
+ const updated=await api.rename('  Игрок_7  ');
+ assert.equal(updated.nickname,'Игрок_7');
+ assert.equal(writes,1);
+ ctx.showAccountLibrary({api,email:user.email,...updated},{revision:1,library:{items:[],books:[],favorites:[]}});
+ ctx.openProfile();
+ for(const label of ['Игрок_7',user.email,'2026','Выйти из аккаунта','Стратбуки','Черновики'])assert.ok(a.find('#dialog').innerHTML.includes(label),label);
+ assert.match(a.find('#tools').innerHTML,/Игрок_7/);
+ await api.signOut();
+ assert.equal(logout,true);
+ await assert.rejects(api.rename('Other'),/в аккаунт/);
+ assert.equal(api.profile().nickname,undefined);
 });

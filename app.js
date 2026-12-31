@@ -408,6 +408,7 @@ document.addEventListener('click',ev=>{
  case 'create':return editItem();
  case 'edit':return editItem(current);
  case 'library':return library();
+ case 'profile':try{return openProfile()}catch(err){notice(err.message);break}
  case 'cmd':return copy(current.cmd);
  case 'search':browse(false);break;
  case 'favorites':browse(true);break;
@@ -415,6 +416,13 @@ document.addEventListener('click',ev=>{
  case 'help':modal('Словарь игрока',Object.entries(terms).map(([k,v])=>'<p><b>'+k+'</b><br>'+v+'</p>').join(''));break;
  case 'shuffle':{const rest=visible.filter(x=>x!==current);if(!rest.length)return notice("Других вариантов в фильтре нет");go(rest[Math.floor(Math.random()*rest.length)]);break}
  case 'save':{
+  if(activeAccount){
+   const next=new Set(fav),id=current.id;
+   if(next.has(id))next.delete(id);else next.add(id);
+   return persist(changes,personal.books,next).then(()=>{
+    fav=next;render();notice(next.has(id)?'Добавлено в избранное':'Удалено из избранного');
+   }).catch(err=>notice(err.message));
+  }
   if(fav.has(current.id))fav.delete(current.id);else fav.add(current.id);
   const on=fav.has(current.id);el.classList.toggle('saved',on);
   el.title=on?'Убрать из избранного':'В избранное';el.setAttribute('aria-label',el.title);
@@ -462,7 +470,7 @@ window.addEventListener('hashchange',()=>{
  if(fromHome||!location.hash||workspace)window.scrollTo(0,0);
 });
 render();
-loadCards();
+loadCards().then(()=>{if(!cloud&&/[?&#](code|error_code)=/.test(location.href))return accountCallback()});
 
 function labels(map){
  const spots={

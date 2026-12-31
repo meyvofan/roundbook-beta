@@ -95,6 +95,7 @@ const publisher=(()=>{
   dialog.close();rebuild();render();notice('Режим личных материалов');
  }
  function login(){
+  if(activeAccount)return notice('Сначала выйди из личного аккаунта.');
   if(!available()||!ready||busy)return;
   if(session)return panel();
   modal('Вход администратора',`
