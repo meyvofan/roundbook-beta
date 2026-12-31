@@ -15,6 +15,7 @@
 | tactics.js | Проверка tracks, расчёт движения и бросков, редактор линий и предпросмотр |
 | editor.js | editItem, проверка cleanItem, сохранение persist, слияние rebuild |
 | admin.js, catalog.json | Панель владельца GitHub Pages, публикация одного пакета и общий каталог |
+| review.js | prepareReview после сборки каталога. Условия и прикрытие по ID, названия позиций и исходные точки для прежних зон. При добавлении нового колла обновить roundDecisions и проверки каталога. |
 | app.js | defaults, текущие entries, навигация, SVG draw, move, tick, labels |
 | books.js | Моя библиотека, состав стратбуков, выбор материалов, передача и предпросмотр |
 | rounds.js | Копии карточек, makePacket, readPacket, кодирование и импорт |

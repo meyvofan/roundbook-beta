@@ -14,12 +14,22 @@ function roundInfo(e){
 }
 function lineupHTML(e){
  if(e.tab!=='nades'||!e.origin)return '';
- return `<section class="tech"><div class="line"><strong>${esc(e.technique)}</strong><span>${e.flight?esc(e.flight)+' с':''}</span></div><div class="refs">${href(e.url,'Видео броска')}${e.cmd?'<button data-action="cmd" title="Скопировать setpos и setang для тренировочного сервера">'+icon('copy')+'Позиция и прицел</button>':''}</div>
+ return `<section class="tech"><div class="throwFrom"><b>${e.schematic?'Примерный старт':'Откуда бросать'}</b> ${esc(e.from||'Голубая точка на радаре')}</div><div class="line"><strong>${esc(e.technique)}</strong><span>${e.flight?(e.schematic?'≈ ':'')+esc(e.flight)+' с':''}</span></div><div class="refs">${href(e.url,'Видео броска')}${e.cmd?'<button data-action="cmd" title="Скопировать setpos и setang для тренировочного сервера">'+icon('copy')+'Позиция и прицел</button>':''}</div>
  <small>${e.date?'CSNADES.gg · '+esc(e.date)+' · ':''}${e.custom?'Своя запись':'Проверь на текущей версии карты'}</small></section>`
 }
 function throwGraphic(e){
  const [x,y]=e.origin,[u,v]=e.zone;
  return `<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" stroke="#cdddee" stroke-width="1.7" stroke-dasharray="4 4"/><circle cx="${x}" cy="${y}" r="8" fill="#53d9ff" stroke="#11161d" stroke-width="2"/><circle cx="${x}" cy="${y}" r="2" fill="#112735"/>`
+}
+// Top-down interpolation. Size indicates loft, not a measured height or bounce.
+function flightFrame(e,t){
+ const [x,y]=e.origin,[u,v]=e.zone;
+ const px=x+(u-x)*t,py=y+(v-y)*t;
+ const color=({'Дым':'#becddd','Огонь':'#ff9645','Флеш':'#ffe77d','HE':'#ff6565'})[e.tag]||green;
+ const r=5+12*t*(1-t);
+ return `<path d="M${x} ${y} L${px} ${py}" stroke="${color}" stroke-width="2.6" fill="none"/>
+ <g transform="translate(${px} ${py})"><circle r="${r}" fill="${color}" stroke="#0a1018" stroke-width="2"/>
+ <circle r="2" fill="white"/>${t===1?'<circle r="16" stroke="'+color+'" stroke-width="2" fill="none"/>':''}</g>`;
 }
 function extrasHTML(e){
  let out='';
@@ -69,6 +79,8 @@ function cleanItem(v){
  if(e.url&&(!/^https:\/\//i.test(e.url)||new URL(e.url).protocol!=='https:'))throw Error('Для ссылки нужен https://');
  if(tab==='nades'){
   if(v.origin)e.origin=point(v.origin);
+  if(v.from)e.from=str(v.from,100);
+  if(v.schematic===true)e.schematic=true;
   e.technique=str(v.technique||'',120);e.flight=str(v.flight||'',8);
   if(e.flight&&!(Number(e.flight)>0&&Number(e.flight)<100))throw Error('Укажи время полёта в секундах.');
   e.zone=point(v.zone);e.legend=e.origin?['Старт','Цель']:['Цель'];
@@ -307,7 +319,7 @@ function editItem(old,context=old||current){
  ${block('voice',call?'Короткий колл':'Когда применять',old?.voice,true)}
  ${listField('steps','Шаги','Добавить шаг')}
  ${call?listField('roles','Роли','Добавить роль')+block('plan','План Б',old?.plan):''}
- ${nade?field('technique','Техника и движение',old?.technique,true,120)+field('flight','Время полёта в секундах',old?.flight,false,8):''}
+ ${nade?field('from','Откуда бросать',old?.from,false,100)+field('technique','Техника и движение',old?.technique,true,120)+field('flight','Время полёта в секундах',old?.flight,false,8):''}
  ${field('url','Ссылка на видео или источник · https',old?.url,false,900,'url')}
  </div><div class="fields">
  <div id="legacySketch" class="fields">
@@ -403,7 +415,7 @@ function editItem(old,context=old||current){
   ev.preventDefault();const d=read(),data=new FormData(form);
   const v={map,tab,team,site:d.site||site,id:old?.id||[map,tab,team,'local-'+crypto.randomUUID()].join('/'),title:d.title,voice:d.voice,tag:d.tag,steps:data.getAll('steps'),url:d.url,roles:data.getAll('roles'),plan:d.plan,technique:d.technique,flight:d.flight?.replace(',','.'),links:[...data.getAll('links')].map(k=>Number(k)||k)};
   if(old?.template&&!readTracks)v.template=old.template;
-  if(nade){v.origin=pins[0];v.zone=pins[1];if(!v.origin){$('#warning').textContent='Отметь старт броска.';return}}
+  if(nade){v.from=d.from;v.schematic=old?.schematic;v.origin=pins[0];v.zone=pins[1];if(!v.origin){$('#warning').textContent='Отметь старт броска.';return}}
   else if(tip)v.zone=pins[0];
   else if(readTracks)Object.assign(v,readTracks());
   else{v.marks=pins;v.legend=d.legend.split(',')}

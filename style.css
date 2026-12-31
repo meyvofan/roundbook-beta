@@ -456,3 +456,7 @@ dialog:has(.books){width:min(720px,95vw);max-height:90dvh;overflow-wrap:anywhere
  .personalView #side .item b{font-size:.85rem}
  .personalView #board:not(.big){min-height:0;height:clamp(390px,56dvh,560px)}
 }
+.throwFrom{padding:9px 11px;background:#5ad8ff0d;border-left:3px solid var(--cyan);border-radius:4px;font-size:.95rem}
+.throwFrom b{display:block;color:var(--cyan);font-size:.77rem}
+.flightNote{font-size:.76rem;color:var(--muted);text-align:center;padding:0 6px 10px}
+#board:has(#flightFrame) .controls output{white-space:nowrap;min-width:78px;text-align:right}

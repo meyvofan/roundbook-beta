@@ -1,5 +1,5 @@
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
-const src=['maps.js','lineups.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','setplays.js','plays.js','tactics.js','editor.js','admin.js','books.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
+const src=['maps.js','lineups.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','setplays.js','plays.js','tactics.js','editor.js','admin.js','books.js','review.js','app.js','rounds.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
 function app(){
  const nodes={},store=new Map();
  function find(k){if(k.startsWith('meta'))return null;return nodes[k]??={innerHTML:'',classList:{toggle(){},contains(){return false}},style:{setProperty(){}},querySelector(){return null},querySelectorAll(){return []},showModal(){this.open=true},close(){this.open=false},setAttribute(){}}}
@@ -53,6 +53,17 @@ function app(){
   a.render();
   assert.equal(a.find('#home').hidden,true);
   const board=a.find('#board').innerHTML;
+  if(item.tab==='nades'){
+   assert.match(board,/id="flightFrame"/,item.id);
+   assert.match(board,/data-action="play"/,item.id);
+   assert.ok(a.find('#detail').innerHTML.includes(item.from),item.id);
+   const slider=a.find('.controls input');
+   for(const t of [0,.5,1]){
+    slider.oninput({target:{value:t*1000}});
+    const [x,y]=item.origin.map((v,i)=>v+(item.zone[i]-v)*t);
+    assert.ok(a.find('#flightFrame').innerHTML.includes('translate('+x+' '+y+')'),item.id);
+   }
+  }
   assert.doesNotMatch(board,/fill="undefined"|background:undefined/,item.id);
   if(item.id==='dust2/calls/T/A'){
    for(const name of ['Т-спавн','КТ-спавн','Головы','Окно','Тоннель','Темное','Нишка','Пески','Титаник','Мид','Бокс','Пальма','Суицид','Банка','Такси','Яма','Шорт','Длина','Кар','Гендальф','Гусь'])

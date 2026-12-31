@@ -53,6 +53,7 @@ addLineups(defaults);
 prepareAnubis(defaults);
 addSetPlays(defaults);
 prepareSiteCalls(defaults);
+prepareReview(defaults);
 let entries=defaults.slice();
 const green='#c2fb55',blue='#53d9ff',dialog=$('#dialog');
 let playback;
@@ -267,12 +268,14 @@ function draw(){
   svg+=`<g stroke-linejoin="round" stroke-linecap="round" fill="none"><polyline points="${pts}" stroke="#0a0d11" stroke-width="3" opacity=".68"/><polyline id="path${i}" points="${pts}" stroke="${colors[i]}" stroke-width="1.55" marker-end="url(#arrow${i})"/></g>`;
   svg+=directionMarks(pts,colors[i]);
  });
- if(!other&&zone&&current.origin)svg+=throwGraphic(current);
+ const flight=!other&&current.tab==='nades'&&zone&&current.origin;
+ if(flight)svg+=throwGraphic(current);
  if(!other&&zone){
   const [x,y]=zone,c=tag==='Огонь'?'#ff9556':tag==='Флеш'?'#ffeb8c':green;
   svg+=`<circle cx="${x}" cy="${y}" r="${current.origin?13:22}" stroke="${c}" stroke-dasharray="4 3" fill="${c}" fill-opacity=".19" stroke-width="2"/>${current.tab==='tips'?'':'<circle cx="'+x+'" cy="'+y+'" r="5" fill="'+c+'" stroke="#12151a" stroke-width="2"/>'}`;
  }
  function dot(x,y,c,text){return `<g class="player" transform="translate(${x},${y})">${showRoutes?'':'<circle r="10.4" fill="'+c+'" opacity=".21"/>'}<circle r="${showRoutes?7:8}" fill="${c}" stroke="#10151b" stroke-width="1.5"/><text y="${showRoutes?2.8:3.3}" text-anchor="middle" fill="#0b1014" font-size="${showRoutes?8:9.5}" font-weight="850">${text}</text></g>`}
+ if(flight)svg+='<g id="flightFrame"></g>';
  if(!other&&marks)marks.forEach(([x,y],i)=>svg+=dot(x,y,colors[i],i+1));
  if(playback)svg+='<g id="trackFrame"></g>';
  else if(showRoutes)routes.forEach((_,i)=>svg+=dot(0,0,colors[i],counts[i]));
@@ -281,14 +284,20 @@ function draw(){
  $('#board').innerHTML=`<div class="line bar"><b>${icon('map')}${m.name}</b><div class="line">${floors}${btn('labels','label','Подписи позиций',labelsOn?'mini on':'mini')}${btn('minus','minus','Отдалить','mini')}${btn('plus','plus','Приблизить','mini')}${btn('big',$('#board').classList.contains('big')?'close':'big','Развернуть или свернуть','mini')}</div></div>
  <div id="screen"><svg id="radar" viewBox="${view}" role="img" aria-label="${esc(current.title)}. ${esc(legend.join(', '))}">${svg}</svg></div>
  <div class="legend">${(other||current.tracks)&&!showRoutes?'Схема на другом этаже':legend.map((l,i)=>'<span><i style="background:'+(current.origin&&i===0?blue:zone&&tag==='Огонь'?'#ff9556':zone&&tag==='Флеш'?'#ffeb8c':current.origin?green:colors[i])+'"></i>'+(current.tracks?'':routes?(counts[i])+' · ':marks&&marks.length>1?(i+1)+' · ':'')+esc(l)+'</span>').join('')}</div>
- <div class="controls">${showRoutes?btn('play','play','Воспроизвести схему','play')+btn('reset','reset','В начало')+'<input aria-label="Ход розыгрыша" type="range" min="0" max="1000" value="0"><output></output><button data-action="speed" class="mini">'+speed+'×</button>':'<span class="note">'+(other?'Переключи этаж, чтобы увидеть отметку.':current.origin?'Линия связывает старт с целью. Траекторию смотри в видео.':zone?'Пунктир обозначает примерную зону.':'Цифры отмечают позиции игроков.')+'</span>'}</div>`;
- if(showRoutes){move();$('.controls input').oninput=e=>{progress=e.target.value/1000;move()}}
+ <div class="controls">${showRoutes||flight?btn('play','play',flight?'Показать полёт гранаты':'Воспроизвести схему','play')+btn('reset','reset','В начало')+'<input aria-label="Ход розыгрыша" type="range" min="0" max="1000" value="0"><output></output><button data-action="speed" class="mini">'+speed+'×</button>':'<span class="note">'+(other?'Переключи этаж, чтобы увидеть отметку.':current.origin?'Линия связывает старт с целью. Траекторию смотри в видео.':zone?'Пунктир обозначает примерную зону.':'Цифры отмечают позиции игроков.')+'</span>'}</div>`;
+ if(flight)$('#board').insertAdjacentHTML?.('beforeend','<small class="flightNote">Схема от старта до цели · без учёта отскоков</small>');
+ if(showRoutes||flight){move();$('.controls input').oninput=e=>{progress=e.target.value/1000;move()}}
  const area=$('#screen');
  area.onpointerdown=e=>{if(scale>1){area.setPointerCapture(e.pointerId);area.start=[e.clientX-dx,e.clientY-dy]}};
  area.onpointermove=e=>{if(area.hasPointerCapture(e.pointerId)){dx=e.clientX-area.start[0];dy=e.clientY-area.start[1];zoom(0)}};
 }
+function timelineDuration(){
+ if(current.tab==='nades')return Number(current.flight)||2;
+ return playback?.duration||8;
+}
 function move(){
- if(playback)$('#trackFrame').innerHTML=trackFrame(playback,current.tracks,progress*playback.duration);
+ if(current.tab==='nades')$('#flightFrame').innerHTML=flightFrame(current,progress);
+ else if(playback)$('#trackFrame').innerHTML=trackFrame(playback,current.tracks,progress*playback.duration);
  else document.querySelectorAll('.player').forEach((el,i)=>{
   const path=$('#path'+i);if(!path)return;
   const len=path.getTotalLength(),p=path.getPointAtLength(8+(len-22)*progress);
@@ -296,15 +305,16 @@ function move(){
  });
  $('.controls input').value=progress*1000;
  $('.controls input').style.setProperty('--progress',progress*100+'%');
- const duration=playback?.duration||8;
- $('.controls output').textContent=timeLabel(progress*duration)+' / '+timeLabel(duration);
+ const duration=timelineDuration();
+ const label=current.tab==='nades'?t=>t.toFixed(1).replace('.',','):timeLabel;
+ $('.controls output').textContent=current.tab==='nades'&&!current.flight?Math.round(progress*100)+'%':label(progress*duration)+' / '+label(duration)+(current.tab==='nades'?' с':'');
 }
 function pause(){
  cancelAnimationFrame(frame);frame=null;
- if($('.play')){$('.play').innerHTML=icon('play');$('.play').title='Воспроизвести схему';$('.play').setAttribute('aria-label','Воспроизвести схему')}
+ if($('.play')){$('.play').innerHTML=icon('play');$('.play').title=current.tab==='nades'?'Показать полёт гранаты':'Воспроизвести схему';$('.play').setAttribute('aria-label','Воспроизвести схему')}
 }
 function tick(time){
- progress=Math.min(1,progress+(time-last)*speed/(1000*(playback?.duration||8)));last=time;move();
+ progress=Math.min(1,progress+(time-last)*speed/(1000*timelineDuration()));last=time;move();
  if(progress===1)pause();else frame=requestAnimationFrame(tick);
 }
 function zoom(d){
@@ -335,7 +345,7 @@ function browse(saved){
  input.oninput=()=>{
   const q=input.value.toLowerCase().trim().split(/\s+/);
   const hits=(saved?entries:ready?publicEntries:defaults).filter(e=>{
-   let full=[maps[e.map].name,e.map,e.title,e.site,e.tag,tabs[e.tab],e.team,e.team==='T'?'атака':'защита',e.voice,e.src?.label,e.src?.event,e.aim,...e.steps].join(' ').toLowerCase();
+   let full=[maps[e.map].name,e.map,e.title,e.site,e.tag,tabs[e.tab],e.team,e.team==='T'?'атака':'защита',e.voice,e.src?.label,e.src?.event,e.aim,e.from,...(e.searchAliases||[]),...e.steps].join(' ').toLowerCase();
    if(e.map==='dust2'&&e.site==='A'&&/машин|\bcar\b|кар[ау]?(?:\s|[.,]|$)/.test(full))full+=' кар car машина машины';
    if(mapSpots[e.map]){
     full+=' '+[e.plan,...(e.roles||[]),...(e.legend||[])].join(' ').toLowerCase();

@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const context={document:{querySelector(){return null},addEventListener(){}},URL};
-const src=['maps.js','lineups.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','setplays.js','plays.js','tactics.js','editor.js','admin.js','app.js'].map(file=>fs.readFileSync(file,'utf8').split('const green=')[0]).join('\n');
+const src=['maps.js','lineups.js','ancient.js','anubis.js','navigation-data.js','navigation.js','timing.js','setplays.js','plays.js','tactics.js','editor.js','admin.js','review.js','app.js'].map(file=>fs.readFileSync(file,'utf8').split('const green=')[0]).join('\n');
 vm.runInNewContext(src+';this.result={maps,entries,cleanItem,lanesAU,compileTracks,navMesh,navLeg,distance}',context);
 const {entries,maps,lanesAU,cleanItem}=context.result;
 assert.equal(new Set(entries.map(e=>e.id)).size,entries.length);
@@ -78,7 +78,7 @@ test('Anubis · все коллы имеют броски и синхронны�
 });
 
 test('Ancient — обе стороны, источники и позиции для тренировки',()=>{
- const cards=entries.filter(e=>e.map==='ancient'&&e.tab==='nades'&&e.origin);
+ const cards=entries.filter(e=>e.map==='ancient'&&e.tab==='nades'&&e.origin&&!e.guide&&!e.schematic);
  assert.equal(new Set(cards.map(e=>e.url)).size,cards.length);
  for(const [team,min] of [['T',44],['CT',48]]){
   const pool=cards.filter(e=>e.team===team);
@@ -99,7 +99,7 @@ test('Ancient — обе стороны, источники и позиции д
 test('Новые раскидки четырёх карт — стороны, источники и команды тренировки',()=>{
  const urls=new Set();
  for(const [map,t,ct] of [['mirage',84,33],['dust2',64,25],['inferno',52,30],['anubis',52,4]]){
-  const pool=entries.filter(e=>e.map===map&&e.tab==='nades'&&e.origin);
+  const pool=entries.filter(e=>e.map===map&&e.tab==='nades'&&e.origin&&!e.guide&&!e.schematic);
   for(const [team,min] of [['T',t],['CT',ct]])assert(pool.filter(e=>!e.ref&&e.team===team).length>=min);
   for(const e of pool){
    assert(!urls.has(e.url),e.url);
@@ -114,6 +114,57 @@ test('Новые раскидки четырёх карт — стороны, и
  }
 });
 
+test('Все гранаты · источник, старт, цель и сохранение при копировании',()=>{
+ const pool=entries.filter(e=>e.tab==='nades');
+ assert.equal(pool.length,488);
+ assert.equal(pool.filter(e=>e.guide).length,10);
+ assert.equal(pool.filter(e=>e.schematic).length,14);
+ assert.equal(pool.filter(e=>!e.guide&&!e.schematic).length,464);
+ for(const n of pool){
+  assert(n.from?.trim()&&n.origin&&n.zone,n.id);
+  assert(context.result.distance(n.origin,n.zone)>1,n.id);
+  assert.equal(cleanItem(n).from,n.from);
+  if(n.guide){
+   const src=pool.find(x=>x.id===n.guide);
+   for(const k of ['map','team','tag','from','origin','zone','technique','url','flight','cmd'])assert.deepEqual(n[k],src[k],n.id+' '+k);
+  }
+  if(n.schematic){
+   assert(!n.cmd&&!n.url&&n.steps[0].includes('Примерный старт'),n.id);
+   assert(cleanItem(n).schematic);
+   if(['cache','nuke'].includes(n.map)){
+    const c=entries.find(x=>x.id===n.id.replace('/nades/','/calls/'));
+    const [shot]=context.result.compileTracks(c.tracks).shots;
+    assert.equal(context.result.distance(shot.origin,n.origin),0,n.id);
+    assert.equal(shot.flight,Number(n.flight),n.id);
+   }
+  }else assert(n.url&&Number(n.flight)>0,n.id);
+ }
+});
+test('Все тактики · индивидуальный старт, прикрытие, интервалы и условия выхода',()=>{
+ const calls=entries.filter(x=>x.tab==='calls');
+ assert.equal(calls.length,136);
+ assert.equal(new Set(calls.map(x=>x.steps[0])).size,calls.length);
+ for(const c of calls){
+  const {shots,paths}=context.result.compileTracks(c.tracks);
+  for(let player=1;player<=(c.roster||5);player++){
+   const kit=shots.filter(s=>s.number===player).map(s=>s.kind);
+   assert(kit.length<=4&&kit.filter(x=>x==='Флеш').length<=2,c.id);
+   for(const kind of ['Дым','Огонь','HE'])assert(kit.filter(x=>x===kind).length<=1,c.id);
+  }
+  if(c.map==='nuke'&&c.team==='T'&&c.site==='B'){
+   const smoke=shots.find(s=>s.kind==='Дым');
+   for(const path of paths)for(let t=smoke.land;t<smoke.until;t+=.05){
+    assert(context.result.distance(path.position(t),smoke.target)>=22,c.id+' · маршрут уходит в дым у дверей');
+   }
+  }
+  if(c.id.includes('/set-')||c.id.includes('/pro-'))assert(c.roles.join(' ').includes('№5'),c.id);
+  if(!shots.some(s=>s.kind==='Флеш'))assert(c.steps.some(t=>t.includes('Без флешки')),c.id);
+  if(!shots.some(s=>s.kind==='Дым')&&shots.some(s=>s.kind==='Флеш'))assert(c.steps.some(t=>t.includes('Дыма нет')),c.id);
+  for(const [i,s] of shots.entries()){
+   for(const b of shots.slice(0,i))if(s.i===b.i&&s.player===b.player)assert(Math.abs(s.at-b.at)>=1.09,c.id);
+  }
+ }
+});
 test('Dust II · вырожденный треугольник не перехватывает точки мида',()=>{
  const mesh=context.result.navMesh('dust2');
  assert.equal(mesh[487].enabled,false);
@@ -184,7 +235,7 @@ test('Все раунды · движение после броска, зоны 
   for(const n of nades){
    const match=shots.filter(s=>s.kind===n.tag&&distance(s.target,n.zone)<.01);
    assert(match.length,id+' · нет броска '+n.title);
-   if(n.origin)for(const s of match){
+   if(n.origin&&!n.schematic)for(const s of match){
     assert(distance(s.origin,n.origin)<2,id+' · старт '+n.title);
     assert.equal(s.flight,Number(n.flight),id);
     const floor=context.result.navMesh(e.map)[tracks[s.i].points[s.anchor][4]].z;

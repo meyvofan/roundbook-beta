@@ -66,10 +66,10 @@ async function shareCard(item){
  if(online&&!item.custom)return copy(base+'#'+item.id);
  try{
   const packet=makePacket(item,entries),code=await encodePacket(packet);
-  const url=base+'#'+code,link=online&&url.length<=1950;
+  const url=base+'#'+code,link=online&&url.length<=8000;
   modal('Поделиться',`<p><b>${esc(item.title)}</b></p>
   <p>Получатель увидит копию карточки${packet.attachments.length?' и прикреплённые личные гранаты ('+packet.attachments.length+')':''}. Дальнейшие правки останутся у тебя.</p>
-  <p class="note">${link?'Открыть копию сможет любой, у кого есть ссылка.':'Отправь код другу. В той же версии Roundbook он сможет выбрать «Моя библиотека» → «Открыть по коду».'}</p>
+  <p class="note">${link?'Копию откроет любой, у кого есть ссылка. Если мессенджер обрезает её, передай часть после # как код.':'Отправь код другу. В той же версии Roundbook он сможет выбрать «Моя библиотека» → «Открыть по коду».'}</p>
   <div class="fields"><textarea rows="3" readonly aria-label="Код или ссылка" id="outgoing"></textarea></div>
   <button class="new" id="send">${icon('link')} Скопировать ${link?'ссылку':'код'}</button>`);
   $('#outgoing').value=link?url:code;
