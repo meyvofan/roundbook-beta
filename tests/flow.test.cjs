@@ -582,3 +582,40 @@ test('Личный кабинет · никнейм, дата регистрац
  await assert.rejects(api.rename('Other'),/в аккаунт/);
  assert.equal(api.profile().nickname,undefined);
 });
+
+test('Сеанс · F5 открывает проверенный аккаунт, выход возвращает гостевые данные',async()=>{
+ const a=app(),ctx=a.context,values=new Map();
+ const tab={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+ ctx.sessionStorage=ctx.window.sessionStorage=tab;
+ const storage=ctx.accountStorage(ctx.localStorage,tab);
+ storage.setItem('roundbook-auth-31','session-test');
+ assert.equal(ctx.accountStorage(ctx.localStorage,tab).getItem('roundbook-auth-31'),'session-test');
+ assert.equal(ctx.hasAccountSession(),false);
+ const local=a.cloneCard(a.current),remote=a.cloneCard(a.current);
+ await a.persist([local]);
+ const before=a.store.get('roundbook-personal-2');
+ const owner={id:'me',email:'me@example.org',user_metadata:{nickname:'Player_17'}};
+ ctx.window.supabase={createClient:()=>({
+  auth:{getUser:async()=>({data:{user:owner}})},
+  from:()=>({select(){return this},eq(k,v){assert.equal(v,'me');return this},maybeSingle:async()=>({data:{revision:7,library:{format:'roundbook-account-1',items:[remote],books:[],favorites:[remote.id]}}})})
+ })};
+ tab.setItem('roundbook-auth-31-accepted','yes');
+ await a.loadCards();
+ assert.equal(a.mine()[0].id,remote.id);
+ assert.match(a.find('#tools').innerHTML,/Player_17/);
+ assert.equal(a.store.get('roundbook-personal-2'),before);
+ assert.equal(a.store.has('roundbook-auth-31'),false);
+ ctx.forgetAccount();
+ assert.equal(ctx.hasAccountSession(),false);
+ assert.equal(values.size,0);
+ const b=app();b.context.sessionStorage=tab;b.store.set('roundbook-personal-2',before);
+ await b.loadCards();
+ assert.equal(b.mine()[0].id,local.id);
+});
+test('Вход · отдельные подсказки для лимита писем, частых запросов и недоступного адреса',async()=>{
+ const a=app();
+ for(const [code,re] of [['over_email_send_rate_limit',/через час/],['over_request_rate_limit',/минуту/],['email_address_not_authorized',/участникам/]]){
+  const api=a.context.roundbookAccount({auth:{signInWithOtp:async()=>({error:{code}})}});
+  await assert.rejects(api.requestLink('me@example.org'),re);
+ }
+});

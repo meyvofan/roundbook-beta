@@ -268,7 +268,10 @@ async function loadCards(){
   if(!Number.isSafeInteger(data.revision)||data.revision<0)throw Error();
   personal={revision:data.revision,items:data.items.map(cleanPersonal),books:cleanBooks(data.books??[],data.items)};
   pendingBackup=false;
-  ready=true;rebuild();render();
+  rebuild();
+  const warning=typeof hasAccountSession==='function'&&hasAccountSession()?await resumeAccount():'';
+  ready=true;render();
+  if(warning)notice(warning);
   if(!cloud)publisher.init();
  }catch{ready=false;render();notice('Не удалось загрузить правки. Обнови страницу.')}
 }

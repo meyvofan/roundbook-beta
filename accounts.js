@@ -24,11 +24,25 @@ function roundbookAccount(client){
  }
  async function requestLink(email,emailRedirectTo){
   const {error}=await client.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo}});
-  if(error)throw Error('Не удалось отправить письмо. Проверь адрес и лимит отправки Supabase.');
+  if(error?.code==='over_email_send_rate_limit')throw Error('Лимит писем для всего сайта исчерпан. Проверь последнее письмо или повтори попытку через час.');
+  if(error?.code==='email_address_not_authorized')throw Error('Пока письма доступны только участникам проекта Supabase. Гостевая библиотека работает без входа.');
+  if(error?.status===429||error?.code==='over_request_rate_limit')throw Error('Слишком много запросов. Подожди минуту перед повторной отправкой.');
+  if(error)throw Error('Не удалось отправить письмо. Проверь адрес и подключение к интернету.');
  }
  async function exchangeLink(code){
   const {data,error}=await client.auth.exchangeCodeForSession(code);
   if(error||!data?.user?.id||!data.user.email)throw Error('Открой последнюю ссылку в том же браузере, где запросил вход.');
+  owner=data.user.id;
+  profile=profileInfo(data.user);
+  revision=null;
+  return data.user.email;
+ }
+ async function resume(){
+  const {data,error}=await client.auth.getUser();
+  if(error||!data?.user?.id||!data.user.email){
+   if(error?.status===401||error?.status===403||error?.name==='AuthSessionMissingError'||!error)return null;
+   throw Error('Не удалось проверить сеанс.');
+  }
   owner=data.user.id;
   profile=profileInfo(data.user);
   revision=null;
@@ -78,11 +92,37 @@ function roundbookAccount(client){
   const {error}=await client.auth.signOut({scope:'local'});
   if(error)throw Error('Не удалось завершить сеанс на этом устройстве.');
  }
- return {requestLink,exchangeLink,load,save,importGuest,signOut,rename,profile:()=>({...profile})};
+ return {requestLink,exchangeLink,resume,load,save,importGuest,signOut,rename,profile:()=>({...profile})};
 }
 
-// Sessions stay in memory on the shared GitHub Pages origin. Reload returns to guest mode.
+// Keep account credentials scoped to this tab, separate from guest materials.
 let accountClient;
+const sessionKey='roundbook-auth-31';
+const acceptedKey=sessionKey+'-accepted';
+function forgetAccount(){
+ try{
+  sessionStorage.removeItem(acceptedKey);
+  sessionStorage.removeItem(sessionKey);
+  sessionStorage.removeItem(sessionKey+'-user');
+ }catch{}
+}
+function hasAccountSession(){
+ try{return !cloud&&!managing&&!pendingBackup&&sessionStorage.getItem(acceptedKey)==='yes'&&!/[?&#](code|error_code)=/.test(location.href)}
+ catch{return false}
+}
+async function resumeAccount(){
+ try{
+  const api=accountApi(true);
+  const email=await api.resume();
+  if(!email){forgetAccount();return 'Сеанс истёк. Войди снова.'}
+  const data=await api.load();
+  if(!data)throw Error();
+  showAccountLibrary({api,email,...api.profile()},data,false);
+  return '';
+ }catch{
+  return 'Не удалось загрузить аккаунт. Открыта гостевая библиотека. Обнови страницу для повтора.';
+ }
+}
 function nicknameValue(value){
  const name=typeof value==='string'?value.trim().normalize('NFC'):'';
  if(!/^[\p{L}\p{N}][\p{L}\p{N}_. -]{1,23}$/u.test(name))throw Error('Никнейм должен начинаться с буквы или цифры. Допустимы 2–24 символа, пробел, точка, дефис и подчёркивание.');
@@ -102,7 +142,7 @@ async function exitProfile(){
  if(busy)throw Error('Дождись сохранения.');
  busy=true;
  try{await activeAccount.api.signOut()}
- finally{location.reload()}
+ finally{forgetAccount();location.reload()}
 }
 function openProfile(status=''){
  if(!activeAccount)return accountLogin();
@@ -118,7 +158,7 @@ function openProfile(status=''){
  <div class="bookBar"><button class="primary" type="submit">Сохранить никнейм</button><span role="status">${esc(status)}</span></div></form>
  <div class="profileStats">${stats.map(([name,total])=>`<div><strong>${total}</strong><small>${name}</small></div>`).join('')}</div>
  <div class="bookBar"><button id="profileLibrary">Моя библиотека</button><button id="exitAccount" class="danger">Выйти из аккаунта</button></div>
- <small>Изменения хранятся в аккаунте. После выхода или перезагрузки страницы откроется гостевая библиотека.</small></section>`);
+ <small>Изменения хранятся в аккаунте. Вход сохраняется при перезагрузке вкладки. На общем устройстве обязательно выйди из аккаунта.</small></section>`);
  bindBook('#profileLibrary',()=>openLibrary());
  bindBook('#exitAccount',exitProfile);
  const form=$('#nicknameForm');
@@ -158,25 +198,33 @@ function bindAccount(){
   }finally{busy=false}
  });
 }
-function showAccountLibrary(account,{library,revision:version}){
+function showAccountLibrary(account,{library,revision:version},open=true){
  if(managing||pendingBackup)throw Error('Вернись в гостевой режим и обнови страницу.');
+ try{sessionStorage.setItem(acceptedKey,'yes')}catch{}
  activeAccount=account;
  personal={revision:version,items:library.items,books:library.books};
  fav=new Set(library.favorites);
  filterBy='';workspace=null;workspaceType='';
- rebuild();render();openLibrary();
+ rebuild();
+ if(open){render();openLibrary()}
 }
 // Supabase opens the email link in a new tab. Share only short-lived PKCE
 // verifiers between tabs. The library session itself never goes into localStorage.
-function accountStorage(storage){
+function accountStorage(storage,tab){
  const memory=new Map();
  return {
   setItem(k,v){
    if(k.endsWith('-code-verifier'))storage.setItem(k,JSON.stringify({value:v,expires:Date.now()+3600000}));
-   else memory.set(k,v);
+   else{
+    memory.set(k,v);
+    try{tab?.setItem(k,v)}catch{}
+   }
   },
   getItem(k){
-   if(!k.endsWith('-code-verifier'))return memory.get(k)??null;
+   if(!k.endsWith('-code-verifier')){
+    if(memory.has(k))return memory.get(k);
+    try{return tab?.getItem(k)??null}catch{return null}
+   }
    const record=JSON.parse(storage.getItem(k)||'null');
    if(record?.expires>Date.now())return record.value;
    storage.removeItem(k);
@@ -184,15 +232,18 @@ function accountStorage(storage){
   },
   removeItem(k){
    if(k.endsWith('-code-verifier'))storage.removeItem(k);
-   else memory.delete(k);
+   else{
+    memory.delete(k);
+    try{tab?.removeItem(k)}catch{}
+   }
   }
  };
 }
-function accountApi(){
- if(busy||managing||pendingBackup||!ready||activeAccount)throw Error('Обнови страницу и попробуй войти снова.');
+function accountApi(restoring=false){
+ if(busy||managing||pendingBackup||(!ready&&!restoring)||activeAccount)throw Error('Обнови страницу и попробуй войти снова.');
  if(!window.supabase?.createClient)throw Error('Не удалось загрузить клиент Supabase.');
  return roundbookAccount(accountClient??=window.supabase.createClient('https://hhbfevpdfqltnarkzwiw.supabase.co','sb_publishable_ZD8mTn9pIx933D6TDhFgdA_CugvtqQO',{
-  auth:{flowType:'pkce',storageKey:'roundbook-auth-31',storage:accountStorage(localStorage),
+  auth:{flowType:'pkce',storageKey:sessionKey,storage:accountStorage(localStorage,window.sessionStorage),
    persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}
  }));
 }
@@ -204,6 +255,7 @@ async function accountCallback(){
  let api;
  try{
   if(expired)throw Error('Ссылка устарела. Запроси новое письмо.');
+  forgetAccount();
   api=accountApi();
   // Let the SDK read the flow identifier from the URL before clearing it.
   const email=await api.exchangeLink(code);
@@ -255,7 +307,7 @@ async function accountPreview(api,email){
  const source=snapshot?.library||{...personal,favorites:[...fav]};
  bookModal('Библиотека аккаунта',`<p>${esc(email)} · ${summary}</p>
  <p>${snapshot?'В аккаунте':'На этом устройстве'} · материалов ${source.items.length} · стратбуков ${source.books.length} · избранных ${source.favorites.length}</p>
- <p class="note">Изменения сохраняются в аккаунте через интернет. На другом устройстве нажми «Обновить» в библиотеке. После перезагрузки страницы нужно войти заново.</p>
+ <p class="note">Изменения сохраняются в аккаунте через интернет. На другом устройстве нажми «Обновить» в библиотеке. Вход сохранится после перезагрузки этой вкладки.</p>
  <div class="bookBar">${!snapshot&&(source.items.length||source.books.length||source.favorites.length)?'<button id="transferGuest" class="primary">Скопировать в аккаунт</button>':''}
  <button id="enterAccount">${snapshot?'Открыть библиотеку':'Начать с пустой библиотеки'}</button><button id="stayGuest">Остаться гостем</button></div>`);
  const panel=$('#enterAccount');
@@ -274,5 +326,5 @@ async function accountPreview(api,email){
  }
  bindBook('#enterAccount',()=>enter(false));
  bindBook('#transferGuest',()=>enter(true));
- bindBook('#stayGuest',async()=>{if(!working){openLibrary();await api.signOut()}});
+ bindBook('#stayGuest',async()=>{if(!working){forgetAccount();openLibrary();await api.signOut()}});
 }
