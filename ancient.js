@@ -112,16 +112,16 @@ function addAncient(entries){
   const [button,jump]=act.split('_'),tag=kinds[type];
   const technique=moves[move]+' · '+(jump?'прыжок + ':'')+buttons[button];
   const goal={
-   Дым:'Закрой обзор через дым и проверь оба края перед выходом.',
-   Огонь:'Проверь, до каких укрытий доходит огонь. Держи выход из зоны горения.',
-   Флеш:'Предупреди своих и договорись о выходе сразу после вспышки.',
-   HE:'Подгадай взрыв к моменту, когда соперник окажется в этой зоне.'
+   Дым:'Дождись, пока смок раскроется. Перед выходом проверь оба края.',
+   Огонь:'Проверь, достаёт ли молотов за укрытие. Лови соперника на выходе.',
+   Флеш:'Предупреди своих и договорись о выходе сразу после флешки.',
+   HE:'Кидай хаешку чуть заранее, чтобы она взорвалась на выходе соперника.'
   }[tag];
   const release=move.endsWith('stationary')?'':' Сверь длину разбега или шага по видео.';
   entries.push({map:'ancient',tab:'nades',team,site,s:maps.ancient.sites[site==='M'?'A':site],
    id:prefix+team+'/'+type+'-'+slug,title:to+' · '+from,tag,from,origin,zone,
    legend:['Старт','Цель ≈'],heading:'Как бросить',aim,technique,flight,date,cmd,
-   url:'https://csnades.gg/ancient/'+type+'/'+slug,voice:to+'. '+goal,
+   url:'https://csnades.gg/ancient/'+type+'/'+slug,voice:goal,
    steps:[aim,technique+'.'+release,'Цель на радаре примерная. Версия карты неизвестна, в игре бросок не проверен.']});
  }
  for(const [key,links] of Object.entries(related)){

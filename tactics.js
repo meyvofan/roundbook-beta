@@ -1,4 +1,6 @@
 'use strict';
+// Stored types are also used by shared cards and the simulator.
+function gameTerm(type){return type==='Огонь'?'Молотов':type}
 // A point stores radar x/y, outgoing speed multiplier and wait before departure.
 const trackColors=['#beff3c','#4bdfff','#ffb454','#d2a4ff','#ff899e'];
 const effects={
@@ -94,7 +96,7 @@ function shotSVG(s,time,guide=false){
  const [x,y]=s.origin,[u,v]=s.target,[color,,radius]=effects[s.kind];
  const f=Math.max(0,Math.min(1,(time-s.at)/s.flight)),a=x+(u-x)*f,b=y+(v-y)*f;
  const label=!guide&&time-s.at<Math.min(.65,s.flight*.35)
-  ?'<text class="label" text-anchor="middle" x="'+Math.max(24,Math.min(376,x))+'" y="'+(y<25?y+24:y-15)+'">'+s.kind+'</text>':'';
+  ?'<text class="label" text-anchor="middle" x="'+Math.max(24,Math.min(376,x))+'" y="'+(y<25?y+24:y-15)+'">'+gameTerm(s.kind)+'</text>':'';
  if(guide||time<s.land)return '<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+color+'" stroke-width="2" stroke-dasharray="4 3"/><circle cx="'+u+'" cy="'+v+'" r="7" stroke="'+color+'" stroke-width="2" fill="none"/><circle cx="'+a+'" cy="'+b+'" r="4" fill="'+color+'" stroke="#111"/>'+label;
  return '<circle cx="'+u+'" cy="'+v+'" r="'+radius+'" fill="'+color+'" fill-opacity=".42" stroke="'+color+'" stroke-width="1.6" stroke-dasharray="4 2"/>';
 }
@@ -115,7 +117,7 @@ function trackFrame(plan,tracks,time){
 function shotList(plan,seek=false){
  if(!plan.shots.length)return '';
  const rows=plan.shots.map((s,k)=>{
-  const label=`<span>${k+1}.</span> ${s.kind} <b style="color:${trackColors[s.i]}">№${s.number}</b>`;
+  const label=`<span>${k+1}.</span> ${gameTerm(s.kind)} <b style="color:${trackColors[s.i]}">№${s.number}</b>`;
   return seek?`<button type="button" class="shotRow" data-action="seekShot" data-shot="${k}">${label}</button>`:`<div class="shotRow">${label}</div>`;
  });
  return '<h3>Последовательность гранат</h3>'+rows.join('');
@@ -176,7 +178,7 @@ function setupTactics(root,old,map,team,site){
  function render(){
   const t=active(),node=t.points[j],p=plan(),path=p.paths[i],s=t.throws[shot];
   const base=1+tracks.slice(0,i).reduce((a,b)=>a+b.count,0);
-  const eventOptions=exclude=>p.shots.filter(a=>a.id!==exclude).map(a=>[a.id,a.kind+' · №'+a.number+' · '+a.land.toFixed(1)+' с']);
+  const eventOptions=exclude=>p.shots.filter(a=>a.id!==exclude).map(a=>[a.id,gameTerm(a.kind)+' · №'+a.number+' · '+a.land.toFixed(1)+' с']);
   const actual=a=>p.shots.find(x=>x.id===a.id).at.toFixed(1);
   const preset=map==='anubis'&&team==='T'?'<label>Взять готовый путь<select data-field="lane">'+options([['','Выбери маршрут'],...Object.entries(lanesAU).map(([k,v])=>[k,v[0]])],'')+'</select></label>':'';
   const pointControls=node?`
@@ -195,8 +197,8 @@ function setupTactics(root,old,map,team,site){
    <div class="tkRow">${button('clear','Нарисовать заново')}${node&&j<t.points.length-1?button('insert','Вставить точку'):''}</div>
    <small>${t.nav?'Отметь старт и цель. Добавь промежуточную точку, чтобы пройти через нужный коридор.':'Ручной путь соединяет точки напрямую.'} Точки можно перетаскивать.</small>`;
   const grenades=`<div class="tkRow">${button('addShot','＋ Бросок')}${s?button('removeShot','Удалить'):''}</div>
-   ${t.throws.map((a,k)=>button('event'+k,'№'+(base+a.player-1)+' · '+a.kind+' · '+actual(a)+' с',k===shot)).join('')}
-   ${s?`<div class="tkPair"><label>Игрок<select data-field="player">${options(Array.from({length:t.count},(_,k)=>[k+1,'№'+(base+k)]),s.player)}</select></label><label>Граната<select data-field="kind">${options(Object.keys(effects).map(k=>[k,k]),s.kind)}</select></label></div>
+   ${t.throws.map((a,k)=>button('event'+k,'№'+(base+a.player-1)+' · '+gameTerm(a.kind)+' · '+actual(a)+' с',k===shot)).join('')}
+   ${s?`<div class="tkPair"><label>Игрок<select data-field="player">${options(Array.from({length:t.count},(_,k)=>[k+1,'№'+(base+k)]),s.player)}</select></label><label>Граната<select data-field="kind">${options(Object.keys(effects).map(k=>[k,gameTerm(k)]),s.kind)}</select></label></div>
    <label>Откуда бросить<select data-field="anchor">${options([['','На ходу по времени'],...t.points.map((_,k)=>[k,'Точка '+(k+1)])],s.anchor??'')}</select></label>
    <label>После срабатывания<select data-field="after">${options([['','Без привязки'],...eventOptions(s.id)],s.after||'')}</select></label>
    <div class="tkPair">${number('at',s.after||s.anchor!=null?'Задержка, с':'Бросок, с',s.at,600)}${number('flight','Полёт, с',s.flight,15,.1)}</div>
@@ -369,7 +371,7 @@ function setupTactics(root,old,map,team,site){
     const updated=plan().shots;
     t.throws.forEach((s,k)=>{
      const x=updated.find(a=>a.id===s.id);
-     q('[data-tool="event'+k+'"]').textContent='№'+x.number+' · '+s.kind+' · '+x.at.toFixed(1)+' с';
+     q('[data-tool="event'+k+'"]').textContent='№'+x.number+' · '+gameTerm(s.kind)+' · '+x.at.toFixed(1)+' с';
     });
    }
    else q('[data-field=point]').innerHTML=options(plan().paths[i].nodes.map((a,k)=>[k,'Точка '+(k+1)+' · '+a.arrive.toFixed(1)+' с']),j);

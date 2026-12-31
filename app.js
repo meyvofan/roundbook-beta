@@ -38,7 +38,7 @@ for(const [map,m] of Object.entries(maps)){
   add('calls','T',s.rush[0],s.rush[0].includes('Пистолетка')?'Пистолетный':'Быстрый раунд',s.rush[1],'Порядок выхода',[s.rush[2],'Второй выходит следом за первым, чтобы сразу разменять его. Бомбу несёт третий.','После установки займите два разных угла с обзором бомбы. Договоритесь, кто первым проверит звук разминирования.'],s.plan,{fast:true,routes:s.routes.slice(0,1),legend:s.lanes.slice(0,1)});
   for(const team of ['T','CT']){
    const t=team==='T', [title,kind,point,goal,risk]=t?s.nade:s.stop;
-   add('nades',team,title,kind,goal,'Что проверить',[risk,'Попроси напарника подтвердить эффект до следующего действия.'],null,{zone:point,legend:[kind+' · зона действия']});
+   add('nades',team,title,kind,goal,'Что проверить',[risk,'Проверь, что граната легла куда нужно, и дай инфу своим.'],null,{zone:point,legend:[gameTerm(kind)+' · зона действия']});
    const names=pair.split(' и ');
    add('positions',team,t?s.lanes[0]:names[0],(t?'Вход на ':'Защита ')+site,t?s.rush[2]:hold,'Правила позиции',t?[s.steps[0],s.steps[2]]:[signal,back],null,{marks:[t?s.routes[0].split(' ').at(-2).split(',').map(Number):a],legend:[t?'Зона входа':'Позиция защитника']});
    const [label,idea,follow]=t?s.tip:s.watch;
@@ -68,7 +68,7 @@ function go(item,scope=null){
  if(location.hash==='#'+path)render();else location.hash=path;
 }
 function itemHTML(e,meta=false){
- return `<button class="item ${!meta&&e===current?'active':''}" data-id="${e.id}" ${!meta?'aria-pressed="'+(e===current)+'"':''}><span class="site ${e.site}">${e.site}</span><span><b>${esc(e.title)}</b><small>${e.custom?"Моё · ":""}${meta?[maps[e.map].name,e.team,tabs[e.tab]].join(' · '):esc(e.tag)}</small></span></button>`
+ return `<button class="item ${!meta&&e===current?'active':''}" data-id="${e.id}" ${!meta?'aria-pressed="'+(e===current)+'"':''}><span class="site ${e.site}">${e.site}</span><span><b>${esc(e.title)}</b><small>${e.custom?"Моё · ":""}${meta?[maps[e.map].name,e.team,tabs[e.tab]].join(' · '):esc(gameTerm(e.tag))}</small></span></button>`
 }
 const spotsMirage=[
  [110,277,'КТ-спавн'],[350,148,'Т-спавн'],
@@ -160,7 +160,7 @@ function showCall(){
   <div class="intro">
    <div class="eyebrow">${icon('calls')} Тактика раунда</div>
    <h1>${esc(item.title)}</h1>
-   <p>${maps[item.map].name} <span>·</span> ${item.team==='T'?'Атака':'Защита'} <span>·</span> ${esc(item.tag)}</p>
+   <p>${maps[item.map].name} <span>·</span> ${item.team==='T'?'Атака':'Защита'} <span>·</span> ${esc(gameTerm(item.tag))}</p>
    <a href="#${item.id}">Открыть тактику ${icon('arrow')}</a>
   </div>`;
  rotationControl();
@@ -230,7 +230,7 @@ function render(){
  for(const selector of workspace?['.list']:['#maps','.list']){
   const box=$(selector),el=box.querySelector('.active');if(!el)continue;box.scrollLeft=el.offsetLeft-box.offsetLeft-(box.clientWidth-el.clientWidth)/2;if(box.scrollHeight>box.clientHeight)box.scrollTop=el.offsetTop-box.offsetTop-box.clientHeight/2+el.clientHeight/2;
  }
- $('#detail').innerHTML=`<div class="line"><div class="tags"><b class="${team}">${team}</b>${esc(tag)}</div><div class="line">${canEdit()?btn("edit","edit",managing?"Редактировать для всех":"Редактировать"):""}${btn('link','link','Скопировать ссылку')}${btn('save','save',fav.has(id)?'Убрать из избранного':'В избранное','plain '+(fav.has(id)?'saved':''))}</div></div>
+ $('#detail').innerHTML=`<div class="line"><div class="tags"><b class="${team}">${team}</b>${esc(gameTerm(tag))}</div><div class="line">${canEdit()?btn("edit","edit",managing?"Редактировать для всех":"Редактировать"):""}${btn('link','link','Скопировать ссылку')}${btn('save','save',fav.has(id)?'Убрать из избранного':'В избранное','plain '+(fav.has(id)?'saved':''))}</div></div>
  <h1>${esc(title)}</h1>
  ${canEdit()&&!managing?'<div class="bookActions">'+(current.custom?'':'<button data-action="take">Скопировать к себе</button>')+'<button data-action="book">'+icon('plus')+' В стратбук</button></div>':''}${roundInfo(current)}
  <div class="quote"><div class="line"><b>${icon(tab==='calls'?'mic':tab)}${({calls:'В голосовой чат',nades:'Задача гранаты',positions:'Главное правило',tips:'Идея'})[tab]}</b>${btn('copy','copy','Скопировать текст')}</div><p>${esc(voice)}</p></div>
@@ -331,7 +331,7 @@ const terms={
  'Мейн, шорт, мид':'Основной вход на точку, короткий путь и центр карты. У каждой карты свои названия проходов.',
  'Контакт':'Идём тихо, пока нас не заметят. После первого выстрела ускоряемся вместе.',
  'Размен':'Второй игрок сразу атакует соперника, который убил первого. Держи дистанцию в один шаг от угла.',
- 'Смок, флеш, молик':'Дым закрывает обзор, световая ослепляет, огонь на время перекрывает проход.',
+ 'Смок, флеш, молотов':'Смок закрывает обзор, флеш слепит, молотов на несколько секунд перекрывает проход.',
  'Ретейк':'Совместный возврат потерянной точки. Договоритесь, кто обезвреживает бомбу и кто прикрывает.',
  'Под позицию':'Установи бомбу так, чтобы с названной позиции было видно игрока, который её обезвреживает.',
  'Радар':'Число на маршруте показывает размер группы. Длительность анимации условная. На Nuke переключи этаж вручную, чтобы продолжить спуск.'
@@ -345,7 +345,7 @@ function browse(saved){
  input.oninput=()=>{
   const q=input.value.toLowerCase().trim().split(/\s+/);
   const hits=(saved?entries:ready?publicEntries:defaults).filter(e=>{
-   let full=[maps[e.map].name,e.map,e.title,e.site,e.tag,tabs[e.tab],e.team,e.team==='T'?'атака':'защита',e.voice,e.src?.label,e.src?.event,e.aim,e.from,...(e.searchAliases||[]),...e.steps].join(' ').toLowerCase();
+   let full=[maps[e.map].name,e.map,e.title,e.site,e.tag,gameTerm(e.tag),tabs[e.tab],e.team,e.team==='T'?'атака':'защита',e.voice,e.src?.label,e.src?.event,e.aim,e.from,...(e.searchAliases||[]),...e.steps].join(' ').toLowerCase();
    if(e.map==='dust2'&&e.site==='A'&&/машин|\bcar\b|кар[ау]?(?:\s|[.,]|$)/.test(full))full+=' кар car машина машины';
    if(mapSpots[e.map]){
     full+=' '+[e.plan,...(e.roles||[]),...(e.legend||[])].join(' ').toLowerCase();

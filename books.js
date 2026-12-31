@@ -150,7 +150,7 @@ function wireSearch(pool,tab,paint){
  const q=$('#bookQuery'),m=$('#bookMap'),t=$('#bookTeam'),type=$('#bookType');
  function update(){
   const words=(q.value||'').trim().toLowerCase().split(/\s+/);
-  paint(pool.filter(e=>(!m.value||e.map===m.value)&&(!t.value||e.team===t.value)&&(!type.value||e.tab===type.value)&&words.every(w=>[e.title,e.tag,e.team,e.site,maps[e.map].name,e.voice,...(e.roles||[])].join(' ').toLowerCase().includes(w))));
+  paint(pool.filter(e=>(!m.value||e.map===m.value)&&(!t.value||e.team===t.value)&&(!type.value||e.tab===type.value)&&words.every(w=>[e.title,e.tag,gameTerm(e.tag),e.team,e.site,maps[e.map].name,e.voice,...(e.roles||[])].join(' ').toLowerCase().includes(w))));
  }
  type.value=tab;
  q.oninput=m.onchange=t.onchange=type.onchange=update;
@@ -208,7 +208,7 @@ function pickCards(book,shared=false,selected=new Map()){
  wireSearch(pool,'',rows=>{
   $('#pickList').innerHTML=rows.map(e=>{
    const added=book?.ids.includes(e.id);
-   return `<label><input type="checkbox" value="${e.id}" ${selected.has(e.id)||added?'checked':''} ${added?'disabled':''}><span><b>${esc(e.title)}</b><small>${maps[e.map].name} · ${e.team} · ${tabs[e.tab]} · ${esc(e.tag)}</small></span></label>`;
+   return `<label><input type="checkbox" value="${e.id}" ${selected.has(e.id)||added?'checked':''} ${added?'disabled':''}><span><b>${esc(e.title)}</b><small>${maps[e.map].name} · ${e.team} · ${tabs[e.tab]} · ${esc(gameTerm(e.tag))}</small></span></label>`;
   }).join('')||'<p>Ничего не найдено. Проверь фильтры или выбери другую библиотеку.</p>';
   for(const input of dialog.querySelectorAll('#pickList input'))input.onchange=()=>{
    if(input.checked)selected.set(input.value,pool.find(e=>e.id===input.value));else selected.delete(input.value);
@@ -266,7 +266,7 @@ function drawWorkspace(){
  $('#side').innerHTML=`<div class="spacePager">${cycle(-1,'Предыдущий материал','‹')}<b>${i+1} / ${visible.length}</b>${cycle(1,'Следующий материал','›')}</div>
  <div class="spaceTypes">${filters.filter(([k])=>!k||cards.some(e=>e.tab===k)).map(([k,t])=>`<button data-kind="${k}" aria-pressed="${workspaceType===k}">${t}</button>`).join('')}</div>
  <div class="list">${visible.map(e=>`<button class="item ${e===current?'active':''}" data-id="${e.id}" aria-pressed="${e===current}">${workspacePreview(e)}
- <span><small>${maps[e.map].name} · ${e.team} · ${e.tab==='calls'?'Тактика':esc(e.tag)}</small><b>${esc(e.title)}</b>${extra.has(e.id)?'<small>К тактике</small>':''}</span></button>`).join('')}</div>`;
+ <span><small>${maps[e.map].name} · ${e.team} · ${e.tab==='calls'?'Тактика':esc(gameTerm(e.tag))}</small><b>${esc(e.title)}</b>${extra.has(e.id)?'<small>К тактике</small>':''}</span></button>`).join('')}</div>`;
 }
 function showBook(book){
  const cards=bookCards(book);

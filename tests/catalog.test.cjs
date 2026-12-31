@@ -4,7 +4,11 @@ const src=['maps.js','lineups.js','ancient.js','anubis.js','navigation-data.js',
 vm.runInNewContext(src+';this.result={maps,entries,cleanItem,lanesAU,compileTracks,navMesh,navLeg,distance}',context);
 const {entries,maps,lanesAU,cleanItem}=context.result;
 assert.equal(new Set(entries.map(e=>e.id)).size,entries.length);
+assert.equal(context.gameTerm('Огонь'),'Молотов');
 for(const e of entries){
+ const copy=[e.title,e.voice,e.heading,e.plan,e.src?.fact,...e.steps,...e.legend,...(e.roles||[])].join(' ');
+ assert.doesNotMatch(copy,/(?<![а-яё])(?:свет|света|светом|свете|огонь|двойка|вспышк[аиуе])(?![а-яё])/iu,e.id);
+ if(e.tab==='calls')assert(!e.voice.includes('№'),e.id);
  assert(e.voice&&e.title&&e.steps.every(Boolean)&&e.legend.every(Boolean));
  assert(e.zone||e.marks||e.routes);
  if(e.ref)assert(e.url.startsWith('https://csnades.gg/anubis/')&&e.origin&&/^setpos [-0-9. ]+;setang [-0-9. ]+$/.test(e.cmd));

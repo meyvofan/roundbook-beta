@@ -35,7 +35,7 @@ function extrasHTML(e){
  let out='';
  if(e.roles?.length)out+='<details><summary>'+icon('positions')+'Роли игроков</summary>'+e.roles.map(v=>'<p>'+esc(v)+'</p>').join('')+'</details>';
  const refs=(e.links||[]).map(k=>entries.find(n=>(n.ref||n.id)===k)).filter(Boolean);
- if(refs.length)out+='<section class="related"><h3>Гранаты к плану</h3>'+refs.map(n=>'<button data-id="'+n.id+'">'+icon('nades')+esc(n.title)+'<small>'+esc(n.tag)+'</small></button>').join('')+'</section>';
+ if(refs.length)out+='<section class="related"><h3>Гранаты к плану</h3>'+refs.map(n=>'<button data-id="'+n.id+'">'+icon('nades')+esc(n.title)+'<small>'+esc(gameTerm(n.tag))+'</small></button>').join('')+'</section>';
  if(e.tab==="nades"){
   const used=(workspace?workspace.cards:e.custom?personalEntries:publicEntries).filter(n=>n.links?.includes(e.ref||e.id));
   if(used.length)out+='<section class="related"><h3>Где применять</h3>'+used.map(n=>'<button data-id="'+n.id+'">'+esc(n.title)+'</button>').join('')+'</section>';
@@ -52,7 +52,7 @@ function filtersHTML(){
  const pool=visible;
  if(!match(current,filterBy))filterBy='';
  visible=pool.filter(x=>match(x,filterBy));
- return '<div class="filters">'+['',...tags].filter(t=>pool.some(x=>match(x,t))).map(t=>'<button data-filter="'+t+'" class="'+(filterBy===t?'chosen':'')+'">'+(t==='M'?'Мид':t||'Все')+'</button>').join('')+'</div>';
+ return '<div class="filters">'+['',...tags].filter(t=>pool.some(x=>match(x,t))).map(t=>'<button data-filter="'+t+'" class="'+(filterBy===t?'chosen':'')+'">'+(t==='M'?'Мид':gameTerm(t)||'Все')+'</button>').join('')+'</div>';
 }
 document.addEventListener('click',ev=>{
  const btn=ev.target.closest('[data-filter]');
@@ -315,7 +315,7 @@ function editItem(old,context=old||current){
  ${call?'<button type="button" class="new" id="advanced">Маршруты, скорость и гранаты</button><section id="tactics" hidden></section>':''}
  <div class="columns"><div class="fields">
  ${field('title','Название',old?.title,true,80)}
- <div class="pair">${area}${nade?select('tag','Тип гранаты',['Дым','Флеш','Огонь','HE','Ложная'].map(t=>[t,t]),startingTag):call?select('tag','Закупка',buys.map(k=>[k,k]),startingTag):field('tag','Метка',startingTag,true,50)}</div>
+ <div class="pair">${area}${nade?select('tag','Тип гранаты',['Дым','Флеш','Огонь','HE','Ложная'].map(t=>[t,gameTerm(t)]),startingTag):call?select('tag','Закупка',buys.map(k=>[k,k]),startingTag):field('tag','Метка',startingTag,true,50)}</div>
  ${block('voice',call?'Короткий колл':'Когда применять',old?.voice,true)}
  ${listField('steps','Шаги','Добавить шаг')}
  ${call?listField('roles','Роли','Добавить роль')+block('plan','План Б',old?.plan):''}
@@ -328,7 +328,7 @@ function editItem(old,context=old||current){
  <div class="refs" id="pinBar">${moving?'':(nade?'<button type="button" data-pin="0">Старт</button><button type="button" data-pin="1">Цель</button>':'')+'<button type="button" id="undo">Отменить точку</button>'}</div>
  ${!moving&&!nade&&!tip?field('legend','Подписи точек через запятую',old?.legend?.join(', '),false,200):''}
  </div>
- ${call||tip?'<details class="choose"><summary>Гранаты к плану</summary>'+entries.filter(n=>n.map===map&&n.tab==='nades'&&n.team===team).map(n=>'<label><input type="checkbox" name="links" value="'+(n.ref||n.id)+'" '+(old?.links?.includes(n.ref||n.id)?'checked':'')+'>'+esc(n.title)+' · '+esc(n.tag)+'</label>').join('')+'</details>':''}
+ ${call||tip?'<details class="choose"><summary>Гранаты к плану</summary>'+entries.filter(n=>n.map===map&&n.tab==='nades'&&n.team===team).map(n=>'<label><input type="checkbox" name="links" value="'+(n.ref||n.id)+'" '+(old?.links?.includes(n.ref||n.id)?'checked':'')+'>'+esc(n.title)+' · '+esc(gameTerm(n.tag))+'</label>').join('')+'</details>':''}
  </div></div>
  <div id="warning" role="alert"></div>
  <div class="editActions">${(managing?old?.shared:old?.custom)?'<button type="button" id="remove">'+(predefined?'Восстановить оригинал':'Удалить')+'</button>':''}<button type="button" data-action="close">Отмена</button><button type="submit" class="new">${managing?(cloud?'Опубликовать':'В черновики') :predefined?'Сохранить копию':'Сохранить'}</button></div>

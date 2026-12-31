@@ -383,9 +383,9 @@ function addLineups(entries){
  const buttons={left:'ЛКМ',right:'ПКМ',both:'ЛКМ + ПКМ'};
  const goals={
   Дым:'Перед выходом проверь, нет ли просвета по краям дыма.',
-  Огонь:'Держи выход из зоны горения, чтобы встретить соперника при отходе.',
-  Флеш:'Предупреди своих и выходи сразу после вспышки.',
-  HE:'Подстрой бросок под выход соперника с учётом времени полёта.'
+  Огонь:'Держи на прицеле край молотова. Лови тех, кто выбежит из укрытия.',
+  Флеш:'Предупреди своих и выходи сразу после флешки.',
+  HE:'Кидай хаешку на шаги. Учти, сколько она летит до цели.'
  };
  for(const [map,team,site,type,slug,to,from,origin,zone,move,act,flight,date,cmd,aim] of rows){
   const [button,jump]=act.split('_'),tag=kinds[type];
@@ -395,7 +395,7 @@ function addLineups(entries){
   entries.push({map,tab:'nades',team,site,s:maps[map].sites[site==='M'?'A':site],
    id:map+'/nades/'+team+'/'+type+'-'+slug,title:to+' · '+from,tag,from,origin,zone,
    legend:[cmd?'Старт':'Старт ≈','Цель ≈'],heading:'Как бросить',aim,technique,flight,date,cmd,
-   url:'https://csnades.gg/'+map+'/'+type+'/'+slug,voice:to+'. '+goals[tag],
+   url:'https://csnades.gg/'+map+'/'+type+'/'+slug,voice:goals[tag],
    steps:[aim,technique+'.'+release,note+' Версия карты неизвестна, в игре бросок не проверен.']});
  }
  for(const [id,links] of Object.entries(related)){
