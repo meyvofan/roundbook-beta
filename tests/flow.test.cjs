@@ -110,6 +110,34 @@ function app(){
 }
 
 const test=require('node:test');
+test('Просмотр на карте · состав стратбука, связанные гранаты и личная библиотека',async()=>{
+ const a=app(),ctx=a.context;
+ const call=a.all().find(e=>e.tracks&&e.links?.some(k=>a.all().some(n=>(n.ref||n.id)===k&&n.origin)));
+ const {ids,items}=ctx.collectCards([call],false);
+ const outside=a.cloneCard(a.current);
+ outside.title='Вне подборки';
+ const book={id:crypto.randomUUID(),title:'Тест <A>',ids};
+ await ctx.saveBook(book,[outside,...items]);
+ ctx.location.hash='#book/'+book.id+'/'+ids[0];
+ a.render();
+ assert.match(a.find('#workspace').innerHTML,/Тест &lt;A&gt;/);
+ assert.doesNotMatch(a.find('#side').innerHTML,/Вне подборки/);
+ assert.match(a.find('#side').innerHTML,/К тактике/);
+ assert.match(a.find('#board').innerHTML,/id="path0"/);
+ const nade=items.find(n=>n.origin);
+ ctx.location.hash='#book/'+book.id+'/'+nade.id;
+ await a.loadCards();
+ assert.match(a.find('#board').innerHTML,/<line x1=/);
+ assert.equal(a.find('#workspace').hidden,false);
+ ctx.location.hash='#'+outside.id;
+ a.render();
+ assert.match(a.find('#workspace').innerHTML,/Мои материалы/);
+ assert.match(a.find('#side').innerHTML,/Вне подборки/);
+ ctx.location.hash='#'+call.id;
+ a.render();
+ assert.equal(a.find('#workspace').hidden,true);
+ assert.doesNotMatch(a.find('#side').innerHTML,/Вне подборки/);
+});
 test('Стратбук · порядок, общая граната, обмен, восстановление и отказ от битых вложений',async()=>{
  const a=app(),b=app(),ctx=a.context;
  const call=a.all().find(x=>x.tab==='calls'&&x.links?.length&&x.tracks);

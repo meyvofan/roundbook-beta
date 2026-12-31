@@ -27,7 +27,7 @@ function extrasHTML(e){
  const refs=(e.links||[]).map(k=>entries.find(n=>(n.ref||n.id)===k)).filter(Boolean);
  if(refs.length)out+='<section class="related"><h3>Гранаты к плану</h3>'+refs.map(n=>'<button data-id="'+n.id+'">'+icon('nades')+esc(n.title)+'<small>'+esc(n.tag)+'</small></button>').join('')+'</section>';
  if(e.tab==="nades"){
-  const used=(e.custom?personalEntries:publicEntries).filter(n=>n.links?.includes(e.ref||e.id));
+  const used=(workspace?workspace.cards:e.custom?personalEntries:publicEntries).filter(n=>n.links?.includes(e.ref||e.id));
   if(used.length)out+='<section class="related"><h3>Где применять</h3>'+used.map(n=>'<button data-id="'+n.id+'">'+esc(n.title)+'</button>').join('')+'</section>';
  }
  if(e.url&&!(e.origin&&e.tab==='nades'))out+=href(e.url,'Мой материал');
@@ -410,7 +410,7 @@ function editItem(old,context=old||current){
   try{
    const next=managing?cleanItem(v):predefined?separatePersonal([v])[0]:cleanPersonal({...v,sourceId:old?.sourceId});
    await persist([...changes.filter(x=>x.id!==next.id),next]);
-   go(entries.find(x=>x.id===next.id));notice(managing?(cloud?'Опубликовано для всех':'В черновиках · открой «Публикация»'):'Сохранено');
+   go(entries.find(x=>x.id===next.id),workspace?.ids.has(next.id)?workspace:null);notice(managing?(cloud?'Опубликовано для всех':'В черновиках · открой «Публикация»'):'Сохранено');
   }catch(e){$('#warning').textContent=e.message}
  };
 }

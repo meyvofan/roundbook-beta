@@ -112,7 +112,10 @@ function openLibrary(view='books',tab=''){
   });
   return;
  }
- for(const b of dialog.querySelectorAll('[data-book]'))b.onclick=()=>showBook(list.find(x=>x.id===b.dataset.book));
+ for(const b of dialog.querySelectorAll('[data-book]'))b.onclick=()=>{
+  const book=list.find(x=>x.id===b.dataset.book);
+  if(book.ids.length)go(bookCards(book)[0],{book});else showBook(book);
+ };
  bindBook('#newBook',()=>editBook());
  bindBook('#pasteRound',()=>{
   bookModal('Открыть по коду','<div class="fields"><label>Ссылка или код стратбука либо карточки<textarea id="code" rows="4" maxlength="33000"></textarea></label></div><button class="primary" id="unpack">Посмотреть</button>');
@@ -171,7 +174,7 @@ function editBook(book,initial=[]){
  bindBook('#deleteBook',async ev=>{
   const button=ev.currentTarget;
   if(!button.dataset.confirm){button.dataset.confirm='1';button.textContent='Подтвердить удаление';return}
-  await persist(changes,personal.books.filter(b=>b.id!==book.id));openLibrary();
+  await persist(changes,personal.books.filter(b=>b.id!==book.id));render();openLibrary();
  });
 }
 async function addToBook(book,selected){
@@ -215,17 +218,64 @@ function pickCards(book,shared=false,selected=new Map()){
  bindBook('#cancelPick',()=>book?showBook(book):openLibrary('items'));
  bindBook('#commitPick',()=>addToBook(book,[...selected.values()]));
 }
-let activeBookId='';
-function activeBook(){
- return personal.books.find(b=>b.id===activeBookId&&b.ids.includes(current.id));
+
+// Keep the collection in the URL so reload and browser history restore it.
+let workspace=null,workspaceType='';
+function workspaceCards(book){
+ const cards=book?bookCards(book):personalEntries.slice().reverse();
+ const ids=new Set(cards.map(e=>e.id)),extra=[];
+ const nades=new Map(entries.filter(e=>e.tab==='nades').map(n=>[n.ref||n.id,n]));
+ for(const e of cards)for(const k of e.links||[]){
+  const n=nades.get(k);
+  if(n&&!ids.has(n.id)){extra.push(n);ids.add(n.id)}
+ }
+ return {book,cards:[...cards,...extra],ids,extra:new Set(extra.map(e=>e.id))};
+}
+function resolveWorkspace(hash){
+ const match=/^book\/([a-f0-9-]{36})\/(.+)$/.exec(hash);
+ const id=match?match[2]:hash.replace(/^mine\//,'');
+ const item=entries.find(x=>x.id===id);
+ const previous=workspace;
+ workspace=null;
+ if(!managing&&ready&&(item?.custom||match||hash.startsWith('mine/'))){
+  const book=match&&personal.books.find(b=>b.id===match[1]);
+  const scope=workspaceCards(book);
+  if(scope.ids.has(id))workspace=scope;
+ }
+ if(!workspace||!previous||workspace.book?.id!==previous.book?.id||workspaceType&&item?.tab!==workspaceType)workspaceType='';
+ return item;
+}
+function workspacePreview(e){
+ const lower=e.map==='nuke'&&(e.tracks?e.floor==='lower':e.s.lower&&!e.routes);
+ const dot=(p,c)=>`<circle cx="${p[0]}" cy="${p[1]}" r="19" fill="${c}" stroke="#101419" stroke-width="6"/>`;
+ return `<svg class="mapThumb" viewBox="${lower?'124 100 202 220':'0 0 400 400'}" aria-hidden="true">
+ <image href="${lower?'lower':e.map}.png" width="400" height="400"/>
+ ${(e.routes||[]).map((r,i)=>`<polyline points="${esc(r)}" fill="none" stroke="${trackColors[i]}" stroke-width="10" stroke-linejoin="round"/>`).join('')}
+ ${e.origin?`<line x1="${e.origin[0]}" y1="${e.origin[1]}" x2="${e.zone[0]}" y2="${e.zone[1]}" stroke="white" stroke-width="8"/>${dot(e.origin,blue)}`:''}
+ ${e.zone?dot(e.zone,green):''}${(e.marks||[]).map((p,i)=>dot(p,trackColors[i])).join('')}</svg>`;
+}
+function drawWorkspace(){
+ const {book,cards,extra}=workspace;
+ visible=cards.filter(e=>!workspaceType||e.tab===workspaceType);
+ const i=visible.indexOf(current);
+ const filters=[['','Все'],['calls','Тактики'],['nades','Гранаты'],['tips','Фишки'],['positions','Позиции']];
+ const cycle=(step,label,arrow)=>`<button data-id="${visible[(i+step+visible.length)%visible.length].id}" aria-label="${label}" ${visible.length<2?'disabled':''}>${arrow}</button>`;
+ $('#workspace').innerHTML=`<div class="spaceTitle"><button data-action="${book?'library':'private'}">← ${book?'Стратбуки':'Моя библиотека'}</button>
+ <h2>${book?esc(book.title):'Мои материалы'}</h2></div>
+ <div class="spaceTools">${book?`<button data-action="backBook">${icon('edit')} Состав</button><button class="accent" data-action="shareBook">${icon('link')} Поделиться</button>`:`<button class="accent" data-action="newMaterial">${icon('plus')} Создать материал</button>`}</div>`;
+ $('#side').innerHTML=`<div class="spacePager">${cycle(-1,'Предыдущий материал','‹')}<b>${i+1} / ${visible.length}</b>${cycle(1,'Следующий материал','›')}</div>
+ <div class="spaceTypes">${filters.filter(([k])=>!k||cards.some(e=>e.tab===k)).map(([k,t])=>`<button data-kind="${k}" aria-pressed="${workspaceType===k}">${t}</button>`).join('')}</div>
+ <div class="list">${visible.map(e=>`<button class="item ${e===current?'active':''}" data-id="${e.id}" aria-pressed="${e===current}">${workspacePreview(e)}
+ <span><small>${maps[e.map].name} · ${e.team} · ${e.tab==='calls'?'Тактика':esc(e.tag)}</small><b>${esc(e.title)}</b>${extra.has(e.id)?'<small>К тактике</small>':''}</span></button>`).join('')}</div>`;
 }
 function showBook(book){
  const cards=bookCards(book);
  bookModal(esc(book.title),`<div class="bookBar"><button id="backBooks">← Стратбуки</button><button id="bookSettings">Настройки</button></div>
  ${book.note?`<p class="bookNote">${esc(book.note)}</p>`:''}
- <div class="bookBar"><button class="primary" id="addCards">${icon('plus')} Добавить материалы</button><button id="shareBook" ${cards.length?'':'disabled'}>${icon('link')} Поделиться</button></div>
+ <div class="bookBar">${cards.length?`<button class="primary" id="viewBook">${icon('map')} На карте</button>`:''}<button id="addCards">${icon('plus')} Добавить материалы</button><button id="shareBook" ${cards.length?'':'disabled'}>${icon('link')} Поделиться</button></div>
  ${cards.length?`<div class="bookTabs">${[['','Все'],['calls','Тактики'],['nades','Гранаты']].map(([key,title])=>`<button data-section="${key}" aria-pressed="${!key}">${title} · ${cards.filter(x=>!key||x.tab===key).length}</button>`).join('')}</div>`:'<p class="bookEmpty">Выбери материалы из своей или общей библиотеки.</p>'}
  <div id="bookContents"></div>`);
+ if(cards.length)bindBook('#viewBook',()=>go(cards[0],{book}));
  bindBook('#backBooks',()=>openLibrary());
  bindBook('#bookSettings',()=>editBook(book));
  bindBook('#addCards',()=>pickCards(book,!personalEntries.length));
@@ -235,7 +285,7 @@ function showBook(book){
   $('#bookContents').innerHTML=cards.map((e,i)=>key&&e.tab!==key?'':`<div class="bookRow"><small>${i+1}</small>${itemHTML(e,true)}
   ${key?'':`<button data-move="${i}" data-step="-1" aria-label="Выше" ${i?'':'disabled'}>↑</button><button data-move="${i}" data-step="1" aria-label="Ниже" ${i===cards.length-1?'disabled':''}>↓</button>`}
   <button data-move="${i}" data-step="0" aria-label="Убрать из стратбука" title="Убрать из стратбука">${icon('close')}</button></div>`).join('');
-  for(const row of dialog.querySelectorAll('#bookContents [data-id]'))row.onclick=()=>{activeBookId=book.id};
+  for(const row of dialog.querySelectorAll('#bookContents [data-id]'))row.onclick=ev=>{ev.stopPropagation();go(cards.find(e=>e.id===row.dataset.id),{book})};
   for(const b of dialog.querySelectorAll('[data-move]')){
    const i=Number(b.dataset.move),d=Number(b.dataset.step);
    bindBook(`[data-move="${i}"][data-step="${d}"]`,async()=>{

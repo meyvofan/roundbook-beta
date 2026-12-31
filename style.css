@@ -420,3 +420,39 @@ dialog:has(.books){width:min(720px,95vw);max-height:90dvh;overflow-wrap:anywhere
  .bookRow{gap:0}.bookRow .item{padding:10px 5px}.bookRow button:not(.item){width:30px}
  .bookBar .primary{flex:1}
 }
+/* Просмотр стратбука и личных материалов */
+.personalView #maps,.personalView #nav{display:none}
+#workspace:not([hidden]),.spaceTools,.spacePager,.spaceTypes{display:flex;align-items:center;gap:8px}
+#workspace:not([hidden]){justify-content:space-between;margin:18px 0}
+.spaceTitle{min-width:0}
+.spaceTitle h2{margin:2px 0 0;overflow-wrap:anywhere;font-size:1.35rem}
+.spaceTitle button{font-size:.84rem;color:var(--muted)}
+.spaceTools button,.spacePager button,.spaceTypes button{border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-weight:600;background:#1a1e24;white-space:nowrap;font-size:.88rem}
+.spaceTools .accent{color:var(--hi);background:#c2fb5512;border-color:#c2fb5538}
+.spacePager{justify-content:space-between;font-size:.9rem;font-variant-numeric:tabular-nums}
+.spacePager button{font-size:1.55rem;width:38px;height:34px}
+.spacePager button:disabled{opacity:.3;cursor:default}
+.spaceTypes{flex-wrap:wrap;gap:4px}
+.spaceTypes button{font-size:.8rem;padding:6px 8px;color:var(--muted)}
+.spaceTypes [aria-pressed=true]{color:#11161d;background:var(--hi)}
+.personalView #side .item{gap:10px;justify-content:flex-start}
+.personalView .item .mapThumb{width:62px;height:62px;flex-shrink:0;background:#0b0e13;border-radius:8px;padding:3px}
+.personalView #side .item small{font-size:.74rem;display:block;margin:0 0 3px}
+.personalView #side .item b{font-size:.94rem;display:block}
+.personalView #side .item.active{border-color:#c2fb5580;background:#c2fb5510}
+.personalView #side .item.active small{color:var(--hi)}
+@media(min-width:1001px){
+ .personalView #board:not(.big),.personalView #side,.personalView #detail{height:clamp(580px,calc(100dvh - 190px),1000px)}
+}
+@media(max-width:1000px){.personalView .top{padding-bottom:12px}}
+@media(max-width:690px){
+ #workspace:not([hidden]){margin:10px 0;flex-wrap:wrap}
+ .spaceTitle h2{font-size:1.05rem}
+ .spaceTools button{font-size:.78rem;padding:7px}.spaceTools button svg{width:16px}
+ .personalView #side{display:flex;flex-direction:column;gap:6px;padding:7px}
+ .personalView .spaceTypes{flex-wrap:nowrap;overflow-x:auto}
+ .personalView #side .item{min-width:210px;width:68%;flex:none;padding:6px}
+ .personalView .item .mapThumb{width:48px;height:48px}
+ .personalView #side .item b{font-size:.85rem}
+ .personalView #board:not(.big){min-height:0;height:clamp(390px,56dvh,560px)}
+}

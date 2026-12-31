@@ -60,9 +60,11 @@ let current,visible,frame,progress=0,speed=1,last,scale=1,dx=0,dy=0,lower,toastT
 let fav=new Set();
 try{fav=new Set(JSON.parse(localStorage.getItem('roundbook-saved')||'[]'))}catch{}
 function notice(t){clearTimeout(toastTimer);$('#toast').textContent=t;toastTimer=setTimeout(()=>$('#toast').textContent='',2400)}
-function go(item){
+function go(item,scope=null){
+ const prefix=scope?.book?'book/'+scope.book.id+'/':scope&&!item.custom?'mine/':'';
+ const path=prefix+item.id;
  if(dialog.open)dialog.close();
- if(location.hash==='#'+item.id)render();else location.hash=item.id;
+ if(location.hash==='#'+path)render();else location.hash=path;
 }
 function itemHTML(e,meta=false){
  return `<button class="item ${!meta&&e===current?'active':''}" data-id="${e.id}" ${!meta?'aria-pressed="'+(e===current)+'"':''}><span class="site ${e.site}">${e.site}</span><span><b>${esc(e.title)}</b><small>${e.custom?"Моё · ":""}${meta?[maps[e.map].name,e.team,tabs[e.tab]].join(' · '):esc(e.tag)}</small></span></button>`
@@ -185,16 +187,18 @@ window.addEventListener('resize',selectedNav);
 document.fonts?.ready.then(selectedNav);
 function render(){
  clearTimeout(slideTimer);
- current=entries.find(x=>x.id===location.hash.slice(1))||entries.find(e=>e.id==="anubis/calls/T/B");
+ current=resolveWorkspace(location.hash.slice(1))||entries.find(e=>e.id==="anubis/calls/T/B");
  const home=!location.hash;
  document.body.classList.toggle('landing',home);
  $('#home').hidden=!home;
+ document.body.classList.toggle('personalView',!!workspace);
+ $('#workspace').hidden=!workspace;
  const {map,tab,team,id,tag,title,voice,steps,heading,plan,s}=current;
  document.title=title+' • '+maps[map].name+' — Roundbook';
  visible=(current.custom?personalEntries:ready?publicEntries:defaults).filter(x=>x.map===map&&x.tab===tab&&x.team===team);
  if(!topNav.innerHTML)topNav.innerHTML=Object.entries(tabs).map(([k,v])=>`<button data-tab="${k}">${icon(k)}${v}</button>`).join('');
  for(const button of topNav.querySelectorAll('button')){
-  const active=!home&&button.dataset.tab===tab;
+  const active=!home&&!workspace&&button.dataset.tab===tab;
   button.classList.toggle('active',active);
   button.setAttribute('aria-pressed',active);
  }
@@ -216,15 +220,18 @@ function render(){
   showCall();
   return;
  }
+ if(workspace)drawWorkspace();
+ else{
  $('#maps').innerHTML=Object.entries(maps).map(([k,v])=>`<button data-map="${k}" aria-pressed="${k===map}" class="map ${k===map?'active':''}"><img src="${k}.jpg" alt="">${v.name}${k===map?'<i>'+icon('check')+'</i>':''}</button>`).join('');
  $('#side').innerHTML=`<h2>${tab==='calls'?'Коллы на раунд':tabs[tab]}</h2><div class="teams">${['T','CT'].map(t=>`<button data-team="${t}" class="${t===team?'active':''}" aria-pressed="${t===team}">${icon(t)}${t==='T'?'Атака':'Защита'}</button>`).join('')}</div>
  ${filtersHTML()}<div class="list">${visible.map(e=>itemHTML(e)).join('')}</div>${canEdit()?'<button class="new" aria-label="Добавить" title="Добавить" data-action="create">'+icon("plus")+' Добавить</button>':''}<button class="shuffle" data-action="shuffle" aria-label="Случайный материал">${icon('shuffle')}<span>${tab==='calls'?'Случайный колл':'Другой вариант'}</span></button>`;
- for(const selector of ['#maps','.list']){
+ }
+ for(const selector of workspace?['.list']:['#maps','.list']){
   const box=$(selector),el=box.querySelector('.active');if(!el)continue;box.scrollLeft=el.offsetLeft-box.offsetLeft-(box.clientWidth-el.clientWidth)/2;if(box.scrollHeight>box.clientHeight)box.scrollTop=el.offsetTop-box.offsetTop-box.clientHeight/2+el.clientHeight/2;
  }
  $('#detail').innerHTML=`<div class="line"><div class="tags"><b class="${team}">${team}</b>${esc(tag)}</div><div class="line">${canEdit()?btn("edit","edit",managing?"Редактировать для всех":"Редактировать"):""}${btn('link','link','Скопировать ссылку')}${btn('save','save',fav.has(id)?'Убрать из избранного':'В избранное','plain '+(fav.has(id)?'saved':''))}</div></div>
  <h1>${esc(title)}</h1>
- ${canEdit()&&!managing?'<div class="bookActions">'+(current.custom?(activeBook()?'<button data-action="backBook">← В стратбук</button>':'<button data-action="private">Моя библиотека</button>'):'<button data-action="take">Скопировать к себе</button>')+'<button data-action="book">'+icon('plus')+' В стратбук</button></div>':''}${roundInfo(current)}
+ ${canEdit()&&!managing?'<div class="bookActions">'+(current.custom?'':'<button data-action="take">Скопировать к себе</button>')+'<button data-action="book">'+icon('plus')+' В стратбук</button></div>':''}${roundInfo(current)}
  <div class="quote"><div class="line"><b>${icon(tab==='calls'?'mic':tab)}${({calls:'В голосовой чат',nades:'Задача гранаты',positions:'Главное правило',tips:'Идея'})[tab]}</b>${btn('copy','copy','Скопировать текст')}</div><p>${esc(voice)}</p></div>
  ${current.tracks?shotList(compileTracks(current.tracks),true):""}${lineupHTML(current)}<div><h3>${esc(heading)}</h3><ol>${steps.map((x,i)=>'<li><i>'+(i+1)+'</i><span>'+esc(x)+'</span></li>').join('')}</ol></div>
  ${plan?'<details><summary>'+icon('plan')+'План Б</summary><p>'+esc(plan)+'</p></details>':''}
@@ -357,7 +364,24 @@ document.addEventListener('click',ev=>{
  if(!el)return;
  const {map,tab,team,id,action,category}=el.dataset;
  if(category)return showMaps(category);
- if(id){const target=entries.find(e=>e.id===id);if(target){if(current.team!==target.team||current.tab!==target.tab||current.map!==target.map)filterBy="";go(target);if(innerWidth<1001)document.getElementById("side").scrollIntoView()}return}
+ if(el.dataset.kind!==undefined&&workspace){
+  workspaceType=el.dataset.kind;
+  const target=!workspaceType||current.tab===workspaceType?current:workspace.cards.find(e=>e.tab===workspaceType);
+  if(target===current){
+   drawWorkspace();
+   $('#side .active')?.scrollIntoView({block:'nearest',inline:'center'});
+  }else go(target,workspace);
+  return;
+ }
+ if(id){
+  const target=entries.find(e=>e.id===id);
+  if(!target)return;
+  if(current.team!==target.team||current.tab!==target.tab||current.map!==target.map)filterBy="";
+  const inside=workspace?.ids.has(id)&&el.closest('#side,#workspace,#detail');
+  go(target,inside?workspace:null);
+  if(!inside&&innerWidth<1001)document.getElementById("side").scrollIntoView();
+  return;
+ }
  if(map||team||tab){filterBy="";
   const pool=(ready?publicEntries:defaults).filter(e=>e.map===(map||current.map)&&e.tab===(tab||current.tab)&&e.team===(team||current.team));
   return go(pool.find(e=>!map&&e.site===current.site)||pool[0]);
@@ -387,7 +411,9 @@ document.addEventListener('click',ev=>{
   try{localStorage.setItem('roundbook-saved',JSON.stringify([...fav]));notice(on?'Добавлено в избранное':'Удалено из избранного')}
   catch{notice('Избранное доступно до перезагрузки')}break}
  case 'link':return shareCard(current);
- case 'backBook':return activeBook()?showBook(activeBook()):openLibrary();
+ case 'backBook':return workspace?.book?showBook(workspace.book):openLibrary();
+ case 'shareBook':return shareBook(workspace.book).catch(e=>notice(e.message));
+ case 'newMaterial':return newMaterial(current.tab);
  case 'take':{
   const {ids,items}=collectCards([current],false);
   return (items.length?persist([...changes,...items]):Promise.resolve()).then(()=>{
@@ -423,7 +449,7 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('hashchange',()=>{
  const fromHome=!$('#home').hidden;
  render();
- if(fromHome||!location.hash)window.scrollTo(0,0);
+ if(fromHome||!location.hash||workspace)window.scrollTo(0,0);
 });
 render();
 loadCards();
